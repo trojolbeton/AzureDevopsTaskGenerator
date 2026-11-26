@@ -61,9 +61,11 @@ Catatan: uji akses live masih menunggu organisasi dan PAT yang diizinkan.
 
 ### H7-H8 — Integrasi Copilot
 
-- [ ] Hubungkan Copilot SDK.
-- [ ] Susun instruksi analisis dan format output terstruktur.
-- [ ] Validasi hasil Copilot dan respons yang tidak valid.
+- [x] Hubungkan Copilot SDK menggunakan login Copilot CLI atau GitHub fine-grained PAT tersimpan.
+- [x] Susun instruksi analisis serta format output terstruktur untuk task per story.
+- [x] Validasi hasil Copilot dan tampilkan error jika respons tidak valid.
+
+Catatan: SDK berjalan dalam mode tanpa tools dan tidak membuat perubahan Azure DevOps. Uji generate dengan akun Copilot sebenarnya masih perlu dilakukan.
 
 ### H9-H10 — UI review dan pengeditan
 

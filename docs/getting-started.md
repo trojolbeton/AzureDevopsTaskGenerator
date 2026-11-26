@@ -2,9 +2,10 @@
 
 ## Prasyarat
 
-- Node.js 20 atau lebih baru
+- Node.js 20.19 atau lebih baru pada major 20, atau 22.12 atau lebih baru
 - npm
 - Windows dengan akses ke Windows Credential Manager
+- Akun GitHub dengan akses GitHub Copilot; autentikasi dapat memakai GitHub fine-grained PAT atau login Copilot CLI
 
 ## Development
 
@@ -24,4 +25,14 @@ Endpoint `GET /api/health` mengembalikan status server tanpa informasi rahasia.
 4. Pilih project, lalu buka dropdown Team atau Sprint untuk mencari opsi di dalamnya. Dropdown User Story memfilter berdasarkan Area Path team dan sprint; centang satu atau lebih story, lalu ambil detail beserta child task yang sudah ada.
 5. Gunakan **Hapus koneksi dan PAT tersimpan** untuk menghapus kredensial dari Credential Manager.
 
-Jangan masukkan PAT ke source code, URL, file konfigurasi, atau log. Aplikasi belum membuat atau mengubah work item dan belum terhubung ke Copilot. Pengujian API otomatis menggunakan respons tiruan; koneksi ke organisasi Azure DevOps yang sebenarnya masih perlu divalidasi.
+Jangan masukkan PAT ke source code, URL, file konfigurasi, atau log. Pengujian API otomatis menggunakan respons tiruan; koneksi ke organisasi Azure DevOps yang sebenarnya masih perlu divalidasi.
+
+## Membuat usulan task dengan Copilot
+
+1. Opsional: masukkan GitHub fine-grained PAT berawalan `github_pat_` di bagian **Autentikasi GitHub Copilot**, lalu pilih **Uji koneksi & simpan GitHub PAT**. Aplikasi memeriksa autentikasi dan ketersediaan model terlebih dahulu; token hanya disimpan di Windows Credential Manager jika uji berhasil. Uji ini tidak mengirim User Story. PAT Azure DevOps dan classic GitHub PAT tidak dapat dipakai untuk ini.
+2. Jika tidak menyimpan GitHub PAT, pastikan Copilot CLI sudah login dengan akun GitHub yang memiliki akses Copilot.
+3. Pilih User Story dan ambil detailnya.
+4. Sebelum menekan **Buat usulan task dengan Copilot**, pastikan kebijakan organisasi mengizinkan pengiriman detail story ke layanan GitHub Copilot.
+5. Tinjau usulan yang muncul. Aplikasi memvalidasi format hasil dan tidak membuat atau mengubah work item di Azure DevOps.
+
+Gunakan **Hapus GitHub PAT dan gunakan login Copilot CLI** untuk menghapus token tersimpan dan kembali ke autentikasi Copilot CLI. Jika proses gagal, periksa token atau login Copilot, akses/kuota akun, koneksi internet, serta kebijakan organisasi. Fitur edit, persetujuan, dan pembuatan task akan dikerjakan pada tahap berikutnya.

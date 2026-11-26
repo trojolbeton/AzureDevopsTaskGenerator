@@ -11,7 +11,7 @@ Aplikasi dijalankan hanya saat dibutuhkan. Aplikasi berjalan di laptop, tetapi m
 Pengguna dapat:
 
 - Memilih organisasi, project, team, dan sprint.
-- Memasukkan satu atau beberapa ID User Story, atau memilih story dari daftar.
+- Memilih satu atau beberapa User Story dari daftar.
 - Melihat detail story dan task yang sudah ada.
 - Meminta Copilot menyusun usulan task.
 - Mengedit dan menyetujui usulan sebelum task dibuat.
@@ -23,7 +23,7 @@ Pengguna dapat:
 
 - Aplikasi web lokal yang dibuka melalui browser.
 - Pemilihan project dan sprint.
-- Input ID satu atau beberapa User Story.
+- Memilih User Story dari daftar yang difilter menurut team dan sprint.
 - Pengambilan judul, deskripsi, acceptance criteria, tags, dan child tasks yang sudah ada.
 - Analisis story menggunakan GitHub Copilot SDK.
 - Preview dan pengeditan usulan task.
@@ -44,7 +44,7 @@ Pengguna dapat:
 
 1. Pengguna menjalankan aplikasi di laptop.
 2. Pengguna memilih organisasi, project, team, dan sprint.
-3. Pengguna memasukkan ID User Story atau memilih story dari daftar.
+3. Pengguna memilih satu atau beberapa User Story dari daftar.
 4. Aplikasi mengambil story dan task yang sudah ada dari Azure DevOps.
 5. Pengguna memilih **Generate tasks**.
 6. Aplikasi mengirim konteks story ke Copilot SDK untuk mendapatkan usulan task.
@@ -70,8 +70,9 @@ Node.js/TypeScript direkomendasikan karena tersedia Copilot SDK resmi untuk Node
 
 ### GitHub Copilot
 
-- Pengguna login menggunakan Copilot CLI di laptop.
-- Aplikasi menggunakan GitHub Copilot SDK dan kredensial login Copilot yang tersedia.
+- Pengguna dapat login menggunakan Copilot CLI di laptop atau menyimpan GitHub fine-grained PAT.
+- Aplikasi menggunakan GitHub Copilot SDK dengan prioritas GitHub PAT tersimpan, lalu kredensial Copilot CLI jika PAT tidak disimpan.
+- GitHub PAT disimpan di Windows Credential Manager dan dikelola terpisah dari PAT Azure DevOps.
 - Penggunaan mengikuti kuota, paket, dan kebijakan akun atau organisasi pengguna.
 - Isi story yang dikirim untuk dianalisis diproses oleh layanan Copilot; aplikasi ini bukan aplikasi AI offline.
 - Token dan kredensial Copilot tidak boleh dicatat ke log aplikasi.

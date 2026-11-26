@@ -3,6 +3,10 @@ const organizationInput = document.querySelector('#organization');
 const patInput = document.querySelector('#pat');
 const connectButton = document.querySelector('#connect-button');
 const forgetButton = document.querySelector('#forget-button');
+const copilotConnectionForm = document.querySelector('#copilot-connection-form');
+const githubPatInput = document.querySelector('#github-pat');
+const saveCopilotPatButton = document.querySelector('#save-copilot-pat-button');
+const forgetCopilotPatButton = document.querySelector('#forget-copilot-pat-button');
 const projectSelect = document.querySelector('#project');
 const teamSelect = document.querySelector('#team');
 const teamPicker = document.querySelector('#team-picker');
@@ -15,10 +19,12 @@ const iterationSummary = document.querySelector('#iteration-summary');
 const iterationFilter = document.querySelector('#iteration-filter');
 const iterationOptions = document.querySelector('#iteration-options');
 const storyButton = document.querySelector('#story-button');
+const generateButton = document.querySelector('#generate-button');
 const storyPickerSummary = document.querySelector('#story-picker-summary');
 const storyOptions = document.querySelector('#story-options');
 let availableTeams = [];
 let availableIterations = [];
+let loadedStories = [];
 
 function showMessage(element, message, isError = false) {
   element.textContent = message;
@@ -212,12 +218,16 @@ async function loadIterations() {
 }
 
 function clearStoryOptions(summary, message = '') {
+  loadedStories = [];
   storyOptions.replaceChildren();
   storyPickerSummary.textContent = summary;
   storyButton.disabled = true;
+  generateButton.disabled = true;
   document.querySelector('#story-details').replaceChildren();
+  document.querySelector('#task-suggestions').replaceChildren();
   showMessage(document.querySelector('#story-message'), '');
   showMessage(document.querySelector('#story-options-message'), message);
+  showMessage(document.querySelector('#generation-message'), '');
 }
 
 function getSelectedStoryIds() {
@@ -226,11 +236,16 @@ function getSelectedStoryIds() {
 }
 
 function updateStorySelection() {
+  loadedStories = [];
   const selectedIds = getSelectedStoryIds();
   storyPickerSummary.textContent = selectedIds.length > 0
     ? `${selectedIds.length} User Story dipilih`
     : 'Pilih satu atau lebih User Story';
   storyButton.disabled = selectedIds.length === 0;
+  generateButton.disabled = true;
+  document.querySelector('#story-details').replaceChildren();
+  document.querySelector('#task-suggestions').replaceChildren();
+  showMessage(document.querySelector('#generation-message'), '');
 }
 
 function renderStoryOptions(stories) {
@@ -289,6 +304,8 @@ function addStoryField(container, label, value) {
 }
 
 function renderStories(stories) {
+  loadedStories = stories;
+  generateButton.disabled = stories.length === 0;
   const container = document.querySelector('#story-details');
   container.replaceChildren();
   for (const story of stories) {
@@ -316,6 +333,62 @@ function renderStories(stories) {
       taskList.append(item);
     }
     article.append(taskHeading, taskList);
+    container.append(article);
+  }
+}
+
+function addSuggestionList(container, headingText, values, emptyText) {
+  const heading = document.createElement('h5');
+  heading.textContent = headingText;
+  container.append(heading);
+  if (values.length === 0) {
+    const empty = document.createElement('p');
+    empty.textContent = emptyText;
+    container.append(empty);
+    return;
+  }
+  const list = document.createElement('ul');
+  for (const value of values) {
+    const item = document.createElement('li');
+    item.textContent = value;
+    list.append(item);
+  }
+  container.append(list);
+}
+
+function renderTaskSuggestions(suggestions) {
+  const container = document.querySelector('#task-suggestions');
+  container.replaceChildren();
+  const storiesById = new Map(loadedStories.map((story) => [story.id, story]));
+  for (const suggestion of suggestions) {
+    const story = storiesById.get(suggestion.storyId);
+    const article = document.createElement('article');
+    article.className = 'suggestion-card';
+    const heading = document.createElement('h3');
+    heading.textContent = `${suggestion.storyId} — ${story?.title ?? 'User Story'}`;
+    article.append(heading);
+
+    for (const task of suggestion.tasks) {
+      const taskHeading = document.createElement('h4');
+      taskHeading.textContent = task.title;
+      const description = document.createElement('p');
+      description.textContent = task.description;
+      article.append(taskHeading, description);
+      if (task.taskType !== null) {
+        const type = document.createElement('p');
+        type.textContent = `Jenis: ${task.taskType}`;
+        article.append(type);
+      }
+      if (task.estimate !== null) {
+        const estimate = document.createElement('p');
+        estimate.textContent = `Estimasi: ${task.estimate}`;
+        article.append(estimate);
+      }
+      addSuggestionList(article, 'Acceptance criteria terkait',
+        task.relatedAcceptanceCriteria, 'Tidak ditentukan.');
+      addSuggestionList(article, 'Asumsi atau pertanyaan',
+        task.assumptions, 'Tidak ada.');
+    }
     container.append(article);
   }
 }
@@ -362,6 +435,47 @@ forgetButton.addEventListener('click', async () => {
   }
 });
 
+copilotConnectionForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const message = document.querySelector('#copilot-connection-message');
+  const githubPat = githubPatInput.value.trim();
+  githubPatInput.value = '';
+  saveCopilotPatButton.disabled = true;
+  showMessage(message, 'Menguji koneksi Copilot sebelum menyimpan GitHub PAT...');
+  try {
+    const connection = await request('/api/copilot-connection', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ githubPat })
+    });
+    forgetCopilotPatButton.hidden = false;
+    showMessage(
+      message,
+      `Koneksi Copilot berhasil diuji (${connection.modelCount} model tersedia). GitHub PAT tersimpan.`
+    );
+  } catch (error) {
+    showMessage(message, error.message, true);
+  } finally {
+    saveCopilotPatButton.disabled = false;
+  }
+});
+
+forgetCopilotPatButton.addEventListener('click', async () => {
+  if (!window.confirm('Hapus GitHub PAT dari Windows Credential Manager dan kembali menggunakan login Copilot CLI?')) {
+    return;
+  }
+  try {
+    await request('/api/copilot-connection', { method: 'DELETE' });
+    forgetCopilotPatButton.hidden = true;
+    showMessage(
+      document.querySelector('#copilot-connection-message'),
+      'GitHub PAT dihapus. Aplikasi akan menggunakan login Copilot CLI.'
+    );
+  } catch (error) {
+    showMessage(document.querySelector('#copilot-connection-message'), error.message, true);
+  }
+});
+
 projectSelect.addEventListener('change', loadTeams);
 teamSelect.addEventListener('change', () => {
   teamFilter.value = '';
@@ -399,7 +513,43 @@ storyButton.addEventListener('click', async () => {
   }
 });
 
+generateButton.addEventListener('click', async () => {
+  const message = document.querySelector('#generation-message');
+  const ids = loadedStories.map((story) => story.id);
+  if (ids.length === 0) {
+    return;
+  }
+  generateButton.disabled = true;
+  showMessage(message, 'Copilot sedang menganalisis User Story...');
+  try {
+    const suggestions = await request('/api/generate-tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project: projectSelect.value, ids })
+    });
+    renderTaskSuggestions(suggestions);
+    showMessage(message, 'Usulan task berhasil dibuat. Tinjau sebelum digunakan; belum ada task yang dibuat di Azure DevOps.');
+  } catch (error) {
+    showMessage(message, error.message, true);
+  } finally {
+    generateButton.disabled = loadedStories.length === 0;
+  }
+});
+
 setConnectionReady(false);
+request('/api/copilot-connection')
+  .then((connection) => {
+    forgetCopilotPatButton.hidden = !connection.configured;
+    showMessage(
+      document.querySelector('#copilot-connection-message'),
+      connection.configured
+        ? 'GitHub PAT tersimpan dan akan digunakan untuk autentikasi Copilot.'
+        : 'Belum ada GitHub PAT tersimpan. Aplikasi akan menggunakan login Copilot CLI.'
+    );
+  })
+  .catch((error) =>
+    showMessage(document.querySelector('#copilot-connection-message'), error.message, true));
+
 request('/api/connection')
   .then(async (connection) => {
     if (!connection.organization) {

@@ -224,6 +224,13 @@
         color: #526581;
       }
 
+      .suggestion-card {
+        margin-top: 16px;
+        padding: 16px;
+        border: 1px solid #dce4ef;
+        border-radius: 8px;
+      }
+
       code {
         padding: 2px 5px;
         border-radius: 4px;
@@ -255,6 +262,26 @@
           <button id="connect-button" type="submit">Hubungkan dan uji akses</button>
           <button id="forget-button" class="secondary" type="button" hidden>Hapus koneksi dan PAT tersimpan</button>
           <p id="connection-message" class="message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section aria-labelledby="copilot-connection-heading">
+        <h2 id="copilot-connection-heading">Autentikasi GitHub Copilot</h2>
+        <p class="muted">
+          Opsional. Simpan GitHub fine-grained PAT (diawali <code>github_pat_</code>) untuk autentikasi Copilot.
+          Token ini berbeda dari PAT Azure DevOps dan disimpan terpisah di Windows Credential Manager.
+          Jika tidak disimpan, aplikasi menggunakan login Copilot CLI.
+          Uji koneksi memeriksa autentikasi dan ketersediaan model, tanpa mengirim User Story atau membuat permintaan analisis.
+        </p>
+        <form id="copilot-connection-form">
+          <label for="github-pat">GitHub fine-grained PAT</label>
+          <input id="github-pat" name="githubPat" type="password" autocomplete="off"
+                 placeholder="github_pat_..." spellcheck="false">
+          <button id="save-copilot-pat-button" type="submit">Uji koneksi &amp; simpan GitHub PAT</button>
+          <button id="forget-copilot-pat-button" class="secondary" type="button" hidden>
+            Hapus GitHub PAT dan gunakan login Copilot CLI
+          </button>
+          <p id="copilot-connection-message" class="message" role="status" aria-live="polite"></p>
         </form>
       </section>
 
@@ -310,6 +337,13 @@
         <button id="story-button" type="button" disabled>Ambil detail User Story terpilih</button>
         <p id="story-message" class="message" role="status" aria-live="polite"></p>
         <div id="story-details"></div>
+        <p class="muted">
+          Membuat usulan akan mengirim detail User Story terpilih dan judul child task yang sudah ada ke GitHub Copilot.
+          Lanjutkan hanya jika kebijakan organisasi mengizinkannya. Belum ada perubahan yang dibuat di Azure DevOps.
+        </p>
+        <button id="generate-button" type="button" disabled>Buat usulan task dengan Copilot</button>
+        <p id="generation-message" class="message" role="status" aria-live="polite"></p>
+        <div id="task-suggestions"></div>
       </section>
 
       <p class="muted">Server hanya menerima koneksi dari laptop ini melalui <code>127.0.0.1</code>.</p>

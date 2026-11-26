@@ -4,6 +4,12 @@ import { createRequire } from 'node:module';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AzureDevOpsClient, AzureDevOpsError } from './azure-devops.js';
+import {
+  CopilotError,
+  generateTaskSuggestions,
+  isGitHubFineGrainedPat,
+  testCopilotConnection
+} from './copilot.js';
 
 const require = createRequire(import.meta.url);
 const keytar = require('keytar') as typeof import('keytar');
@@ -11,6 +17,8 @@ const host = '127.0.0.1';
 const defaultPort = 4173;
 const publicDirectory = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const credentialService = 'AzureDevOpsTaskGenerator';
+const copilotCredentialService = 'AzureDevOpsTaskGenerator-Copilot';
+const copilotCredentialAccount = 'github-fine-grained-pat';
 const maxRequestBytes = 16 * 1024;
 let activeOrganization: string | undefined;
 
@@ -124,6 +132,17 @@ async function activeClient(): Promise<AzureDevOpsClient> {
   return new AzureDevOpsClient(activeOrganization, pat);
 }
 
+async function copilotPatForGeneration(): Promise<string | undefined> {
+  try {
+    return (await keytar.getPassword(copilotCredentialService, copilotCredentialAccount)) ?? undefined;
+  } catch {
+    throw new HttpError(
+      'Windows Credential Manager tidak dapat diakses untuk membaca GitHub PAT.',
+      503
+    );
+  }
+}
+
 async function serveStatic(pathname: string, response: ServerResponse): Promise<void> {
   const relativePath = pathname === '/' ? 'index.html' : pathname.slice(1);
   const filePath = resolve(publicDirectory, relativePath);
@@ -224,13 +243,77 @@ async function handleApi(
     return true;
   }
 
+  if (requestUrl.pathname === '/api/copilot-connection') {
+    if (request.method === 'GET') {
+      try {
+        const githubPat = await keytar.getPassword(
+          copilotCredentialService,
+          copilotCredentialAccount
+        );
+        sendJson(response, 200, { configured: Boolean(githubPat) });
+      } catch {
+        throw new HttpError(
+          'Windows Credential Manager tidak dapat diakses untuk memeriksa GitHub PAT.',
+          503
+        );
+      }
+      return true;
+    }
+
+    if (request.method === 'POST') {
+      const body = await readJsonBody(request);
+      const githubPat = typeof body.githubPat === 'string' ? body.githubPat.trim() : '';
+      if (!isGitHubFineGrainedPat(githubPat)) {
+        throw new HttpError(
+          'Masukkan GitHub fine-grained PAT yang diawali github_pat_. PAT Azure DevOps dan classic PAT tidak didukung.',
+          400
+        );
+      }
+      const connection = await testCopilotConnection(githubPat);
+      try {
+        await keytar.setPassword(
+          copilotCredentialService,
+          copilotCredentialAccount,
+          githubPat
+        );
+      } catch {
+        throw new HttpError(
+          'GitHub PAT gagal disimpan di Windows Credential Manager.',
+          503
+        );
+      }
+      sendJson(response, 200, { configured: true, modelCount: connection.modelCount });
+      return true;
+    }
+
+    if (request.method === 'DELETE') {
+      try {
+        await keytar.deletePassword(
+          copilotCredentialService,
+          copilotCredentialAccount
+        );
+      } catch {
+        throw new HttpError(
+          'Gagal menghapus GitHub PAT dari Windows Credential Manager.',
+          503
+        );
+      }
+      sendJson(response, 200, { configured: false });
+      return true;
+    }
+
+    sendJson(response, 405, { error: 'Method tidak diizinkan.' });
+    return true;
+  }
+
   const dataRoutes: Record<string, string> = {
     '/api/projects': 'GET',
     '/api/teams': 'GET',
     '/api/iterations': 'GET',
     '/api/story-options': 'GET',
     '/api/story': 'GET',
-    '/api/stories': 'POST'
+    '/api/stories': 'POST',
+    '/api/generate-tasks': 'POST'
   };
   const expectedMethod = dataRoutes[requestUrl.pathname];
   if (!expectedMethod) {
@@ -296,6 +379,23 @@ async function handleApi(
     return true;
   }
 
+  if (request.method === 'POST' && requestUrl.pathname === '/api/generate-tasks') {
+    const project = requireText(body?.project, 'Project');
+    if (!Array.isArray(body?.ids) || body.ids.length === 0) {
+      throw new HttpError('Pilih minimal satu User Story.', 400);
+    }
+    const ids = body.ids.map((value) => {
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+        throw new HttpError('ID User Story harus berupa bilangan bulat positif.', 400);
+      }
+      return value;
+    });
+    const stories = await client.getStories(project, ids);
+    const githubPat = await copilotPatForGeneration();
+    sendJson(response, 200, await generateTaskSuggestions(stories, githubPat));
+    return true;
+  }
+
   return false;
 }
 
@@ -314,6 +414,10 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
   } catch (error) {
     if (error instanceof HttpError || error instanceof AzureDevOpsError) {
       sendJson(response, error.statusCode, { error: error.message });
+      return;
+    }
+    if (error instanceof CopilotError) {
+      sendJson(response, 502, { error: error.message });
       return;
     }
     console.error('Request failed:', error);
