@@ -18,6 +18,15 @@ interface WorkItem {
   relations?: Array<{ rel: string; url: string }>;
 }
 
+interface WorkItemQueryResult {
+  workItems: Array<{ id: number }>;
+}
+
+interface TeamFieldValues {
+  defaultValue?: string;
+  values: Array<{ value: string; includeChildren: boolean }>;
+}
+
 export interface AzureProject {
   id: string;
   name: string;
@@ -45,7 +54,22 @@ export interface StoryDetails {
   childTasks: Array<{ id: number; title: string; type: string }>;
 }
 
+export interface StoryOption {
+  id: number;
+  title: string;
+}
+
 const apiVersion = '7.1';
+const storyFields = [
+  'System.Id',
+  'System.Title',
+  'System.WorkItemType',
+  'System.Description',
+  'Microsoft.VSTS.Common.AcceptanceCriteria',
+  'System.Tags',
+  'System.IterationPath'
+];
+const childTaskFields = ['System.Id', 'System.Title', 'System.WorkItemType'];
 
 export class AzureDevOpsClient {
   private readonly baseUrl: string;
@@ -79,52 +103,129 @@ export class AzureDevOpsClient {
     return result.value;
   }
 
-  async getStory(project: string, id: number): Promise<StoryDetails> {
-    const item = await this.get<WorkItem>(
-      `/${encodeURIComponent(project)}/_apis/wit/workitems/${id}?$expand=relations`
+  async listStories(project: string, team: string, iterationPath: string): Promise<StoryOption[]> {
+    const teamFieldValues = await this.get<TeamFieldValues>(
+      `/${encodeURIComponent(project)}/${encodeURIComponent(team)}/_apis/work/teamsettings/teamfieldvalues`
     );
-    const childIds = (item.relations ?? [])
-      .filter((relation) => relation.rel === 'System.LinkTypes.Hierarchy-Forward')
-      .map((relation) => relation.url.match(/workitems\/(\d+)(?:$|\?)/i)?.[1])
-      .filter((childId): childId is string => childId !== undefined)
-      .map(Number);
-
-    let childTasks: StoryDetails['childTasks'] = [];
-    if (childIds.length > 0) {
-      const fields = ['System.Id', 'System.Title', 'System.WorkItemType'];
-      const children = await this.get<Collection<WorkItem>>(
-        `/_apis/wit/workitems?ids=${childIds.join(',')}&fields=${fields.join(',')}`
+    const teamAreas = teamFieldValues.values ?? [];
+    if (
+      teamFieldValues.defaultValue
+      && !teamAreas.some((area) => area.value === teamFieldValues.defaultValue)
+    ) {
+      teamAreas.push({ value: teamFieldValues.defaultValue, includeChildren: false });
+    }
+    if (teamAreas.length === 0) {
+      throw new AzureDevOpsError(
+        'Team ini belum memiliki Area Path yang dikonfigurasi di Azure DevOps.',
+        400
       );
-      childTasks = children.value
-        .filter((child) => String(child.fields['System.WorkItemType'] ?? '').toLowerCase() === 'task')
-        .map((child) => ({
-          id: child.id,
-          title: String(child.fields['System.Title'] ?? ''),
-          type: String(child.fields['System.WorkItemType'] ?? '')
-        }));
     }
 
-    return {
+    const areaFilters = teamAreas.map((area) => {
+      const operator = area.includeChildren ? 'UNDER' : '=';
+      return `[System.AreaPath] ${operator} '${this.escapeWiqlLiteral(area.value)}'`;
+    });
+    const areaFilter = areaFilters.length === 1
+      ? areaFilters[0]
+      : `(${areaFilters.join(' OR ')})`;
+    const query = [
+      'SELECT [System.Id] FROM WorkItems',
+      'WHERE [System.TeamProject] = @project',
+      "AND [System.WorkItemType] = 'User Story'",
+      `AND ${areaFilter}`,
+      `AND [System.IterationPath] = '${this.escapeWiqlLiteral(iterationPath)}'`,
+      'ORDER BY [System.Id] DESC'
+    ].join(' ');
+    const result = await this.post<WorkItemQueryResult>(
+      `/${encodeURIComponent(project)}/${encodeURIComponent(team)}/_apis/wit/wiql?$top=2000`,
+      { query }
+    );
+    const ids = result.workItems.map((item) => item.id);
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const stories = await this.fetchWorkItems(ids, ['System.Id', 'System.Title', 'System.WorkItemType']);
+    return stories
+      .filter((story) => String(story.fields['System.WorkItemType'] ?? '').toLowerCase() === 'user story')
+      .map((story) => ({
+        id: story.id,
+        title: String(story.fields['System.Title'] ?? '')
+      }));
+  }
+
+  async getStory(project: string, id: number): Promise<StoryDetails> {
+    const stories = await this.getStories(project, [id]);
+    const story = stories[0];
+    if (!story) {
+      throw new AzureDevOpsError('User Story tidak ditemukan.', 404);
+    }
+    return story;
+  }
+
+  async getStories(project: string, ids: number[]): Promise<StoryDetails[]> {
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) {
+      return [];
+    }
+
+    const items = await this.fetchWorkItems(uniqueIds, storyFields, true);
+    const foundIds = new Set(items.map((item) => item.id));
+    if (uniqueIds.some((id) => !foundIds.has(id))) {
+      throw new AzureDevOpsError('Satu atau lebih User Story tidak ditemukan.', 404);
+    }
+    if (items.some((item) => String(item.fields['System.WorkItemType'] ?? '').toLowerCase() !== 'user story')) {
+      throw new AzureDevOpsError('ID yang dipilih harus bertipe User Story.', 400);
+    }
+
+    const childIds = [...new Set(items.flatMap((item) => this.getChildIds(item)))];
+    const childItems = childIds.length > 0
+      ? await this.fetchWorkItems(childIds, childTaskFields)
+      : [];
+    const childrenById = new Map(childItems.map((item) => [item.id, item]));
+
+    return items.map((item) => ({
       id: item.id,
       title: String(item.fields['System.Title'] ?? ''),
       description: String(item.fields['System.Description'] ?? ''),
       acceptanceCriteria: String(item.fields['Microsoft.VSTS.Common.AcceptanceCriteria'] ?? ''),
       tags: String(item.fields['System.Tags'] ?? ''),
       iterationPath: String(item.fields['System.IterationPath'] ?? ''),
-      childTasks
-    };
+      childTasks: this.getChildIds(item)
+        .map((childId) => childrenById.get(childId))
+        .filter((child): child is WorkItem =>
+          child !== undefined
+          && String(child.fields['System.WorkItemType'] ?? '').toLowerCase() === 'task'
+        )
+        .map((child) => ({
+          id: child.id,
+          title: String(child.fields['System.Title'] ?? ''),
+          type: String(child.fields['System.WorkItemType'] ?? '')
+        }))
+    }));
   }
 
   private async get<T>(path: string): Promise<T> {
+    return this.request<T>(path, 'GET');
+  }
+
+  private async post<T>(path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, 'POST', body);
+  }
+
+  private async request<T>(path: string, method: 'GET' | 'POST', body?: unknown): Promise<T> {
     const separator = path.includes('?') ? '&' : '?';
     const url = `${this.baseUrl}${path}${separator}api-version=${apiVersion}`;
     let response: Response;
     try {
       response = await fetch(url, {
+        method,
         headers: {
           Authorization: this.authorization,
-          Accept: 'application/json'
+          Accept: 'application/json',
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
         },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(15_000)
       });
     } catch {
@@ -147,8 +248,13 @@ export class AzureDevOpsClient {
       );
     }
     if (!response.ok) {
+      const detail = response.status === 400
+        ? await this.getErrorDetail(response)
+        : undefined;
       throw new AzureDevOpsError(
-        `Azure DevOps mengembalikan kesalahan (HTTP ${response.status}).`,
+        detail
+          ? `Azure DevOps menolak request (HTTP ${response.status}): ${detail}`
+          : `Azure DevOps mengembalikan kesalahan (HTTP ${response.status}).`,
         response.status >= 500 ? 502 : response.status
       );
     }
@@ -158,5 +264,66 @@ export class AzureDevOpsClient {
     } catch {
       throw new AzureDevOpsError('Respons Azure DevOps tidak valid.', 502);
     }
+  }
+
+  private async getErrorDetail(response: Response): Promise<string | undefined> {
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        return undefined;
+      }
+      throw error;
+    }
+
+    if (typeof payload !== 'object' || payload === null || !('message' in payload)) {
+      return undefined;
+    }
+    const message = payload.message;
+    if (typeof message !== 'string' || message.trim() === '') {
+      return undefined;
+    }
+
+    const sanitizedMessage = message
+      .replaceAll(this.authorization, '[redacted]')
+      .replace(/[\r\n\t]+/g, ' ')
+      .slice(0, 400);
+    return sanitizedMessage;
+  }
+
+  private async fetchWorkItems(
+    ids: number[],
+    fields: string[],
+    includeRelations = false
+  ): Promise<WorkItem[]> {
+    const items: WorkItem[] = [];
+    for (let index = 0; index < ids.length; index += 200) {
+      const parameters = new URLSearchParams({
+        ids: ids.slice(index, index + 200).join(',')
+      });
+      if (includeRelations) {
+        parameters.set('$expand', 'relations');
+      } else {
+        parameters.set('fields', fields.join(','));
+      }
+      const result = await this.get<Collection<WorkItem>>(
+        `/_apis/wit/workitems?${parameters.toString()}`
+      );
+      items.push(...result.value);
+    }
+    return items;
+  }
+
+  private getChildIds(item: WorkItem): number[] {
+    return (item.relations ?? [])
+      .filter((relation) => relation.rel === 'System.LinkTypes.Hierarchy-Forward')
+      .map((relation) => relation.url.match(/workitems\/(\d+)(?:$|\?)/i)?.[1])
+      .filter((childId): childId is string => childId !== undefined)
+      .map(Number);
+  }
+
+  private escapeWiqlLiteral(value: string): string {
+    return value.replace(/'/g, "''");
   }
 }

@@ -224,16 +224,25 @@ async function handleApi(
     return true;
   }
 
-  const dataRoutes = ['/api/projects', '/api/teams', '/api/iterations', '/api/story'];
-  if (!dataRoutes.includes(requestUrl.pathname)) {
+  const dataRoutes: Record<string, string> = {
+    '/api/projects': 'GET',
+    '/api/teams': 'GET',
+    '/api/iterations': 'GET',
+    '/api/story-options': 'GET',
+    '/api/story': 'GET',
+    '/api/stories': 'POST'
+  };
+  const expectedMethod = dataRoutes[requestUrl.pathname];
+  if (!expectedMethod) {
     sendJson(response, 404, { error: 'Endpoint API tidak ditemukan.' });
     return true;
   }
-  if (request.method !== 'GET') {
+  if (request.method !== expectedMethod) {
     sendJson(response, 405, { error: 'Method tidak diizinkan.' });
     return true;
   }
 
+  const body = request.method === 'POST' ? await readJsonBody(request) : undefined;
   const client = await activeClient();
   if (request.method === 'GET' && requestUrl.pathname === '/api/projects') {
     sendJson(response, 200, await client.listProjects());
@@ -253,6 +262,14 @@ async function handleApi(
     return true;
   }
 
+  if (request.method === 'GET' && requestUrl.pathname === '/api/story-options') {
+    const project = requireText(requestUrl.searchParams.get('project'), 'Project');
+    const team = requireText(requestUrl.searchParams.get('team'), 'Team');
+    const iterationPath = requireText(requestUrl.searchParams.get('iteration'), 'Sprint');
+    sendJson(response, 200, await client.listStories(project, team, iterationPath));
+    return true;
+  }
+
   if (request.method === 'GET' && requestUrl.pathname === '/api/story') {
     const project = requireText(requestUrl.searchParams.get('project'), 'Project');
     const idValue = requireText(requestUrl.searchParams.get('id'), 'ID User Story');
@@ -261,6 +278,21 @@ async function handleApi(
       throw new HttpError('ID User Story harus berupa bilangan bulat positif.', 400);
     }
     sendJson(response, 200, await client.getStory(project, id));
+    return true;
+  }
+
+  if (request.method === 'POST' && requestUrl.pathname === '/api/stories') {
+    const project = requireText(body?.project, 'Project');
+    if (!Array.isArray(body?.ids) || body.ids.length === 0) {
+      throw new HttpError('Pilih minimal satu User Story.', 400);
+    }
+    const ids = body.ids.map((value) => {
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+        throw new HttpError('ID User Story harus berupa bilangan bulat positif.', 400);
+      }
+      return value;
+    });
+    sendJson(response, 200, await client.getStories(project, ids));
     return true;
   }
 

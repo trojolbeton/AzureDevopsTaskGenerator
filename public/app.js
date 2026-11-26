@@ -6,9 +6,10 @@ const forgetButton = document.querySelector('#forget-button');
 const projectSelect = document.querySelector('#project');
 const teamSelect = document.querySelector('#team');
 const iterationSelect = document.querySelector('#iteration');
-const storyForm = document.querySelector('#story-form');
 const storyButton = document.querySelector('#story-button');
-const storyIdInput = document.querySelector('#story-id');
+const storyFilter = document.querySelector('#story-filter');
+const storyPickerSummary = document.querySelector('#story-picker-summary');
+const storyOptions = document.querySelector('#story-options');
 
 function showMessage(element, message, isError = false) {
   element.textContent = message;
@@ -41,8 +42,10 @@ function setConnectionReady(ready) {
   projectSelect.disabled = !ready;
   teamSelect.disabled = true;
   iterationSelect.disabled = true;
-  storyButton.disabled = true;
   forgetButton.hidden = !ready;
+  clearStoryOptions(
+    ready ? 'Pilih project, team, dan sprint terlebih dahulu' : 'Hubungkan Azure DevOps terlebih dahulu'
+  );
   if (!ready) {
     setOptions(projectSelect, [], 'Hubungkan Azure DevOps terlebih dahulu', () => '', () => '');
     setOptions(teamSelect, [], 'Pilih project terlebih dahulu', () => '', () => '');
@@ -61,7 +64,7 @@ async function loadTeams() {
   const message = document.querySelector('#selection-message');
   setOptions(teamSelect, [], 'Memuat team...', () => '', () => '');
   setOptions(iterationSelect, [], 'Pilih team terlebih dahulu', () => '', () => '');
-  storyButton.disabled = true;
+  clearStoryOptions('Pilih sprint terlebih dahulu');
   try {
     const query = new URLSearchParams({ project: projectSelect.value });
     const teams = await request(`/api/teams?${query}`);
@@ -76,7 +79,7 @@ async function loadTeams() {
 async function loadIterations() {
   const message = document.querySelector('#selection-message');
   setOptions(iterationSelect, [], 'Memuat sprint...', () => '', () => '');
-  storyButton.disabled = false;
+  clearStoryOptions('Pilih sprint terlebih dahulu');
   try {
     const query = new URLSearchParams({
       project: projectSelect.value,
@@ -92,6 +95,77 @@ async function loadIterations() {
   }
 }
 
+function clearStoryOptions(summary, message = '') {
+  storyFilter.value = '';
+  storyFilter.disabled = true;
+  storyOptions.replaceChildren();
+  storyPickerSummary.textContent = summary;
+  storyButton.disabled = true;
+  document.querySelector('#story-details').replaceChildren();
+  showMessage(document.querySelector('#story-message'), '');
+  showMessage(document.querySelector('#story-options-message'), message);
+}
+
+function getSelectedStoryIds() {
+  return [...storyOptions.querySelectorAll('input[type="checkbox"]:checked')]
+    .map((checkbox) => Number(checkbox.value));
+}
+
+function updateStorySelection() {
+  const selectedIds = getSelectedStoryIds();
+  storyPickerSummary.textContent = selectedIds.length > 0
+    ? `${selectedIds.length} User Story dipilih`
+    : 'Pilih satu atau lebih User Story';
+  storyButton.disabled = selectedIds.length === 0;
+}
+
+function renderStoryOptions(stories) {
+  storyOptions.replaceChildren();
+  for (const story of stories) {
+    const label = document.createElement('label');
+    label.className = 'story-option';
+    label.dataset.search = `${story.id} ${story.title}`.toLowerCase();
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = String(story.id);
+    checkbox.addEventListener('change', updateStorySelection);
+
+    const title = document.createElement('span');
+    title.textContent = `${story.id} — ${story.title}`;
+    label.append(checkbox, title);
+    storyOptions.append(label);
+  }
+
+  storyFilter.disabled = stories.length === 0;
+  storyFilter.placeholder = stories.length > 0 ? 'Ketik ID atau judul' : 'Tidak ada User Story';
+  storyPickerSummary.textContent = stories.length > 0
+    ? `Pilih User Story (${stories.length} tersedia)`
+    : 'Tidak ada User Story pada sprint ini';
+  showMessage(document.querySelector('#story-options-message'),
+    `${stories.length} User Story ditemukan untuk team dan sprint terpilih.`);
+}
+
+async function loadStoryOptions() {
+  const project = projectSelect.value;
+  const team = teamSelect.value;
+  const iteration = iterationSelect.value;
+  if (!project || !team || !iteration) {
+    clearStoryOptions('Pilih project, team, dan sprint terlebih dahulu');
+    return;
+  }
+
+  clearStoryOptions('Memuat User Story...');
+  try {
+    const query = new URLSearchParams({ project, team, iteration });
+    const stories = await request(`/api/story-options?${query}`);
+    renderStoryOptions(stories);
+  } catch (error) {
+    clearStoryOptions('User Story gagal dimuat', error.message);
+    document.querySelector('#story-options-message').classList.add('error');
+  }
+}
+
 function addStoryField(container, label, value) {
   const field = document.createElement('div');
   field.className = 'story-field';
@@ -103,31 +177,36 @@ function addStoryField(container, label, value) {
   container.append(field);
 }
 
-function renderStory(story) {
+function renderStories(stories) {
   const container = document.querySelector('#story-details');
   container.replaceChildren();
-  const heading = document.createElement('h3');
-  heading.textContent = `${story.id} — ${story.title}`;
-  container.append(heading);
-  addStoryField(container, 'Deskripsi', story.description);
-  addStoryField(container, 'Acceptance criteria', story.acceptanceCriteria);
-  addStoryField(container, 'Tags', story.tags);
-  addStoryField(container, 'Iteration path User Story', story.iterationPath);
+  for (const story of stories) {
+    const article = document.createElement('article');
+    article.className = 'story-field';
+    const heading = document.createElement('h3');
+    heading.textContent = `${story.id} — ${story.title}`;
+    article.append(heading);
+    addStoryField(article, 'Deskripsi', story.description);
+    addStoryField(article, 'Acceptance criteria', story.acceptanceCriteria);
+    addStoryField(article, 'Tags', story.tags);
+    addStoryField(article, 'Iteration path User Story', story.iterationPath);
 
-  const taskHeading = document.createElement('h3');
-  taskHeading.textContent = `Child tasks yang sudah ada (${story.childTasks.length})`;
-  const taskList = document.createElement('ul');
-  for (const task of story.childTasks) {
-    const item = document.createElement('li');
-    item.textContent = `${task.id} — ${task.title} (${task.type})`;
-    taskList.append(item);
+    const taskHeading = document.createElement('h4');
+    taskHeading.textContent = `Child tasks yang sudah ada (${story.childTasks.length})`;
+    const taskList = document.createElement('ul');
+    for (const task of story.childTasks) {
+      const item = document.createElement('li');
+      item.textContent = `${task.id} — ${task.title} (${task.type})`;
+      taskList.append(item);
+    }
+    if (story.childTasks.length === 0) {
+      const item = document.createElement('li');
+      item.textContent = 'Belum ada child task.';
+      taskList.append(item);
+    }
+    article.append(taskHeading, taskList);
+    container.append(article);
   }
-  if (story.childTasks.length === 0) {
-    const item = document.createElement('li');
-    item.textContent = 'Belum ada child task.';
-    taskList.append(item);
-  }
-  container.append(taskHeading, taskList);
 }
 
 connectionForm.addEventListener('submit', async (event) => {
@@ -174,24 +253,35 @@ forgetButton.addEventListener('click', async () => {
 
 projectSelect.addEventListener('change', loadTeams);
 teamSelect.addEventListener('change', loadIterations);
+iterationSelect.addEventListener('change', loadStoryOptions);
 
-storyForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
+storyFilter.addEventListener('input', () => {
+  const filter = storyFilter.value.trim().toLowerCase();
+  for (const option of storyOptions.querySelectorAll('.story-option')) {
+    option.hidden = !option.dataset.search.includes(filter);
+  }
+});
+
+storyButton.addEventListener('click', async () => {
   const message = document.querySelector('#story-message');
-  const container = document.querySelector('#story-details');
-  container.replaceChildren();
+  const ids = getSelectedStoryIds();
   storyButton.disabled = true;
+  showMessage(message, `Memuat detail ${ids.length} User Story...`);
   try {
-    const query = new URLSearchParams({
-      project: projectSelect.value,
-      id: storyIdInput.value.trim()
+    const stories = await request('/api/stories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        project: projectSelect.value,
+        ids
+      })
     });
-    renderStory(await request(`/api/story?${query}`));
-    showMessage(message, 'User Story berhasil dimuat.');
+    renderStories(stories);
+    showMessage(message, `${stories.length} User Story berhasil dimuat.`);
   } catch (error) {
     showMessage(message, error.message, true);
   } finally {
-    storyButton.disabled = false;
+    storyButton.disabled = getSelectedStoryIds().length === 0;
   }
 });
 

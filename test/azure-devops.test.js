@@ -53,16 +53,60 @@ test('lists teams and their iterations for the selected project', async () => {
   assert.equal(requests[1].searchParams.get('api-version'), '7.1');
 });
 
+test('lists User Stories only from the selected sprint', async () => {
+  const requests = [];
+  globalThis.fetch = async (url, options) => {
+    const requestUrl = new URL(url);
+    requests.push({ requestUrl, options });
+    if (requestUrl.pathname.endsWith('/teamfieldvalues')) {
+      return Response.json({
+        defaultValue: 'Project One\\Operations',
+        values: [
+          { value: 'Project One\\Operations', includeChildren: true },
+          { value: 'Project One\\Shared', includeChildren: false }
+        ]
+      });
+    }
+    if (requestUrl.pathname.endsWith('/_apis/wit/wiql')) {
+      return Response.json({ workItems: [{ id: 42 }, { id: 43 }] });
+    }
+    return Response.json({
+      value: [
+        { id: 42, fields: { 'System.Title': 'Story A', 'System.WorkItemType': 'User Story' } },
+        { id: 43, fields: { 'System.Title': 'Story B', 'System.WorkItemType': 'User Story' } }
+      ]
+    });
+  };
+
+  const stories = await new AzureDevOpsClient('example-org', 'test-pat')
+    .listStories('Project One', 'Team One', "Project One\\Sprint O'Clock");
+
+  assert.deepEqual(stories, [
+    { id: 42, title: 'Story A' },
+    { id: 43, title: 'Story B' }
+  ]);
+  assert.equal(requests[0].requestUrl.pathname,
+    '/example-org/Project%20One/Team%20One/_apis/work/teamsettings/teamfieldvalues');
+  assert.equal(requests[1].requestUrl.pathname,
+    '/example-org/Project%20One/Team%20One/_apis/wit/wiql');
+  assert.equal(requests[1].options.method, 'POST');
+  const query = JSON.parse(requests[1].options.body).query;
+  assert.match(query, /\[System\.AreaPath\] UNDER 'Project One\\Operations'/);
+  assert.match(query, /\[System\.AreaPath\] = 'Project One\\Shared'/);
+  assert.match(query, /\[System\.IterationPath\] = 'Project One\\Sprint O''Clock'/);
+});
+
 test('loads a story with its fields and only its child tasks', async () => {
   const requests = [];
   globalThis.fetch = async (url) => {
     const requestUrl = new URL(url);
     requests.push(requestUrl);
-    if (requestUrl.pathname.endsWith('/42')) {
-      return Response.json({
+    if (requestUrl.searchParams.get('ids') === '42') {
+      return Response.json({ value: [{
         id: 42,
         fields: {
           'System.Title': 'Example story',
+          'System.WorkItemType': 'User Story',
           'System.Description': 'Description',
           'Microsoft.VSTS.Common.AcceptanceCriteria': 'Criteria',
           'System.Tags': 'tag-a',
@@ -72,7 +116,7 @@ test('loads a story with its fields and only its child tasks', async () => {
           { rel: 'System.LinkTypes.Hierarchy-Forward', url: 'https://dev.azure.com/org/_apis/wit/workItems/51' },
           { rel: 'System.LinkTypes.Hierarchy-Forward', url: 'https://dev.azure.com/org/_apis/wit/workItems/52' }
         ]
-      });
+      }] });
     }
     return Response.json({
       value: [
@@ -88,7 +132,54 @@ test('loads a story with its fields and only its child tasks', async () => {
   assert.equal(story.acceptanceCriteria, 'Criteria');
   assert.deepEqual(story.childTasks, [{ id: 51, title: 'Do work', type: 'Task' }]);
   assert.equal(requests.length, 2);
+  assert.equal(requests[0].searchParams.get('fields'), null);
+  assert.equal(requests[0].searchParams.get('$expand'), 'relations');
   assert.equal(requests[1].searchParams.get('ids'), '51,52');
+  assert.equal(requests[1].searchParams.get('fields'), 'System.Id,System.Title,System.WorkItemType');
+  assert.equal(requests[1].searchParams.get('$expand'), null);
+});
+
+test('loads multiple stories and associates their child tasks', async () => {
+  const requests = [];
+  globalThis.fetch = async (url) => {
+    const requestUrl = new URL(url);
+    requests.push(requestUrl);
+    if (requestUrl.searchParams.get('ids') === '42,43') {
+      return Response.json({
+        value: [
+          {
+            id: 42,
+            fields: { 'System.Title': 'Story A', 'System.WorkItemType': 'User Story' },
+            relations: [
+              { rel: 'System.LinkTypes.Hierarchy-Forward', url: 'https://dev.azure.com/org/_apis/wit/workItems/51' }
+            ]
+          },
+          {
+            id: 43,
+            fields: { 'System.Title': 'Story B', 'System.WorkItemType': 'User Story' },
+            relations: [
+              { rel: 'System.LinkTypes.Hierarchy-Forward', url: 'https://dev.azure.com/org/_apis/wit/workItems/52' }
+            ]
+          }
+        ]
+      });
+    }
+    return Response.json({
+      value: [
+        { id: 51, fields: { 'System.Title': 'Task A', 'System.WorkItemType': 'Task' } },
+        { id: 52, fields: { 'System.Title': 'Task B', 'System.WorkItemType': 'Task' } }
+      ]
+    });
+  };
+
+  const stories = await new AzureDevOpsClient('example-org', 'test-pat')
+    .getStories('Project One', [42, 43]);
+
+  assert.deepEqual(stories.map((story) => story.id), [42, 43]);
+  assert.deepEqual(stories.map((story) => story.childTasks.map((task) => task.id)), [[51], [52]]);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].searchParams.get('$expand'), 'relations');
+  assert.equal(requests[0].searchParams.get('fields'), null);
 });
 
 test('returns a clear error when Azure DevOps rejects the PAT', async () => {
@@ -99,5 +190,20 @@ test('returns a clear error when Azure DevOps rejects the PAT', async () => {
     (error) => error instanceof AzureDevOpsError
       && error.statusCode === 401
       && error.message.includes('Akses Azure DevOps ditolak')
+  );
+});
+
+test('shows Azure validation details for bad requests without exposing auth data', async () => {
+  globalThis.fetch = async (_url, options) => {
+    assert.equal(options.headers.Authorization, `Basic ${Buffer.from(':test-pat').toString('base64')}`);
+    return Response.json({ message: 'Field reference name is invalid.' }, { status: 400 });
+  };
+
+  await assert.rejects(
+    new AzureDevOpsClient('example-org', 'test-pat').listProjects(),
+    (error) => error instanceof AzureDevOpsError
+      && error.statusCode === 400
+      && error.message.includes('Field reference name is invalid.')
+      && !error.message.includes('test-pat')
   );
 });
