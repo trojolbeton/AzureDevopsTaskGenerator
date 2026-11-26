@@ -21,7 +21,7 @@ Endpoint `GET /api/health` mengembalikan status server tanpa informasi rahasia.
 1. Masukkan nama organisasi Azure DevOps (bukan URL lengkap).
 2. Masukkan PAT dengan izin baca project/team dan work item, lalu pilih **Hubungkan dan uji akses**.
 3. PAT divalidasi sebelum disimpan di Windows Credential Manager. Setelah tersimpan, kolom PAT dapat dikosongkan untuk menghubungkan kembali.
-4. Pilih project, team, dan sprint. Dropdown memfilter User Story berdasarkan Area Path team dan sprint; cari berdasarkan ID/judul, centang satu atau lebih, lalu ambil detail beserta child task yang sudah ada.
+4. Pilih project, lalu buka dropdown Team atau Sprint untuk mencari opsi di dalamnya. Dropdown User Story memfilter berdasarkan Area Path team dan sprint; centang satu atau lebih story, lalu ambil detail beserta child task yang sudah ada.
 5. Gunakan **Hapus koneksi dan PAT tersimpan** untuk menghapus kredensial dari Credential Manager.
 
 Jangan masukkan PAT ke source code, URL, file konfigurasi, atau log. Aplikasi belum membuat atau mengubah work item dan belum terhubung ke Copilot. Pengujian API otomatis menggunakan respons tiruan; koneksi ke organisasi Azure DevOps yang sebenarnya masih perlu divalidasi.

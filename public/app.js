@@ -5,11 +5,20 @@ const connectButton = document.querySelector('#connect-button');
 const forgetButton = document.querySelector('#forget-button');
 const projectSelect = document.querySelector('#project');
 const teamSelect = document.querySelector('#team');
+const teamPicker = document.querySelector('#team-picker');
+const teamSummary = document.querySelector('#team-summary');
+const teamFilter = document.querySelector('#team-filter');
+const teamOptions = document.querySelector('#team-options');
 const iterationSelect = document.querySelector('#iteration');
+const iterationPicker = document.querySelector('#iteration-picker');
+const iterationSummary = document.querySelector('#iteration-summary');
+const iterationFilter = document.querySelector('#iteration-filter');
+const iterationOptions = document.querySelector('#iteration-options');
 const storyButton = document.querySelector('#story-button');
-const storyFilter = document.querySelector('#story-filter');
 const storyPickerSummary = document.querySelector('#story-picker-summary');
 const storyOptions = document.querySelector('#story-options');
+let availableTeams = [];
+let availableIterations = [];
 
 function showMessage(element, message, isError = false) {
   element.textContent = message;
@@ -38,18 +47,112 @@ function setOptions(select, items, placeholder, getValue, getLabel) {
   select.disabled = items.length === 0;
 }
 
+function renderPickerOptions(container, searchInput, items, selectedValue, getValue, getLabel, getSearchText, onSelect) {
+  const searchTerm = searchInput.value.trim().toLowerCase();
+  const matches = items.filter((item) => getSearchText(item).toLowerCase().includes(searchTerm));
+  container.replaceChildren();
+  if (matches.length === 0) {
+    const emptyMessage = document.createElement('p');
+    emptyMessage.className = 'picker-empty';
+    emptyMessage.textContent = items.length > 0 ? 'Tidak ada hasil yang cocok.' : 'Belum ada opsi.';
+    container.append(emptyMessage);
+    return;
+  }
+
+  for (const item of matches) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'picker-option';
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', String(getValue(item) === selectedValue));
+    option.textContent = getLabel(item);
+    option.addEventListener('click', () => onSelect(item));
+    container.append(option);
+  }
+}
+
+function renderTeamPicker() {
+  const selectedTeam = availableTeams.find((item) => item.name === teamSelect.value);
+  const disabled = availableTeams.length === 0;
+  teamPicker.dataset.disabled = String(disabled);
+  teamSummary.setAttribute('aria-disabled', String(disabled));
+  teamSummary.textContent = selectedTeam?.name
+    ?? (disabled ? 'Pilih project terlebih dahulu' : 'Cari atau pilih team');
+  teamFilter.disabled = disabled;
+  renderPickerOptions(
+    teamOptions,
+    teamFilter,
+    availableTeams,
+    teamSelect.value,
+    (item) => item.name,
+    (item) => item.name,
+    (item) => item.name,
+    (item) => {
+      teamSelect.value = item.name;
+      teamPicker.open = false;
+      teamFilter.value = '';
+      teamSelect.dispatchEvent(new Event('change'));
+    }
+  );
+}
+
+function renderIterationPicker() {
+  const selectedIteration = availableIterations.find((item) => item.path === iterationSelect.value);
+  const disabled = availableIterations.length === 0;
+  iterationPicker.dataset.disabled = String(disabled);
+  iterationSummary.setAttribute('aria-disabled', String(disabled));
+  iterationSummary.textContent = selectedIteration?.name
+    ?? (disabled ? 'Pilih team terlebih dahulu' : 'Cari atau pilih sprint');
+  iterationFilter.disabled = disabled;
+  renderPickerOptions(
+    iterationOptions,
+    iterationFilter,
+    availableIterations,
+    iterationSelect.value,
+    (item) => item.path,
+    (item) => item.name,
+    (item) => `${item.name} ${item.path}`,
+    (item) => {
+      iterationSelect.value = item.path;
+      iterationPicker.open = false;
+      iterationFilter.value = '';
+      iterationSelect.dispatchEvent(new Event('change'));
+    }
+  );
+}
+
+for (const [picker, searchInput] of [
+  [teamPicker, teamFilter],
+  [iterationPicker, iterationFilter]
+]) {
+  picker.querySelector('summary').addEventListener('click', (event) => {
+    if (picker.dataset.disabled === 'true') {
+      event.preventDefault();
+    }
+  });
+  picker.addEventListener('toggle', () => {
+    if (picker.open && !searchInput.disabled) {
+      searchInput.focus();
+    }
+  });
+}
+
 function setConnectionReady(ready) {
   projectSelect.disabled = !ready;
-  teamSelect.disabled = true;
-  iterationSelect.disabled = true;
+  teamFilter.value = '';
+  iterationFilter.value = '';
+  availableTeams = [];
+  availableIterations = [];
+  setOptions(teamSelect, [], 'Pilih project terlebih dahulu', () => '', () => '');
+  setOptions(iterationSelect, [], 'Pilih team terlebih dahulu', () => '', () => '');
+  renderTeamPicker();
+  renderIterationPicker();
   forgetButton.hidden = !ready;
   clearStoryOptions(
     ready ? 'Pilih project, team, dan sprint terlebih dahulu' : 'Hubungkan Azure DevOps terlebih dahulu'
   );
   if (!ready) {
     setOptions(projectSelect, [], 'Hubungkan Azure DevOps terlebih dahulu', () => '', () => '');
-    setOptions(teamSelect, [], 'Pilih project terlebih dahulu', () => '', () => '');
-    setOptions(iterationSelect, [], 'Pilih team terlebih dahulu', () => '', () => '');
   }
 }
 
@@ -62,42 +165,53 @@ async function loadProjects() {
 
 async function loadTeams() {
   const message = document.querySelector('#selection-message');
+  availableTeams = [];
+  teamFilter.value = '';
+  availableIterations = [];
+  iterationFilter.value = '';
   setOptions(teamSelect, [], 'Memuat team...', () => '', () => '');
   setOptions(iterationSelect, [], 'Pilih team terlebih dahulu', () => '', () => '');
+  renderTeamPicker();
+  renderIterationPicker();
   clearStoryOptions('Pilih sprint terlebih dahulu');
   try {
     const query = new URLSearchParams({ project: projectSelect.value });
-    const teams = await request(`/api/teams?${query}`);
-    setOptions(teamSelect, teams, 'Pilih team', (item) => item.name, (item) => item.name);
-    showMessage(message, `${teams.length} team berhasil dimuat.`);
+    availableTeams = await request(`/api/teams?${query}`);
+    setOptions(teamSelect, availableTeams, 'Pilih team', (item) => item.name, (item) => item.name);
+    renderTeamPicker();
+    showMessage(message, `${availableTeams.length} team berhasil dimuat.`);
   } catch (error) {
     setOptions(teamSelect, [], 'Team gagal dimuat', () => '', () => '');
+    renderTeamPicker();
     showMessage(message, error.message, true);
   }
 }
 
 async function loadIterations() {
   const message = document.querySelector('#selection-message');
+  availableIterations = [];
+  iterationFilter.value = '';
   setOptions(iterationSelect, [], 'Memuat sprint...', () => '', () => '');
+  renderIterationPicker();
   clearStoryOptions('Pilih sprint terlebih dahulu');
   try {
     const query = new URLSearchParams({
       project: projectSelect.value,
       team: teamSelect.value
     });
-    const iterations = await request(`/api/iterations?${query}`);
-    setOptions(iterationSelect, iterations, 'Pilih sprint', (item) => item.path,
+    availableIterations = await request(`/api/iterations?${query}`);
+    setOptions(iterationSelect, availableIterations, 'Pilih sprint', (item) => item.path,
       (item) => item.name);
-    showMessage(message, `${iterations.length} sprint berhasil dimuat.`);
+    renderIterationPicker();
+    showMessage(message, `${availableIterations.length} sprint berhasil dimuat.`);
   } catch (error) {
     setOptions(iterationSelect, [], 'Sprint gagal dimuat', () => '', () => '');
+    renderIterationPicker();
     showMessage(message, error.message, true);
   }
 }
 
 function clearStoryOptions(summary, message = '') {
-  storyFilter.value = '';
-  storyFilter.disabled = true;
   storyOptions.replaceChildren();
   storyPickerSummary.textContent = summary;
   storyButton.disabled = true;
@@ -124,7 +238,6 @@ function renderStoryOptions(stories) {
   for (const story of stories) {
     const label = document.createElement('label');
     label.className = 'story-option';
-    label.dataset.search = `${story.id} ${story.title}`.toLowerCase();
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
@@ -137,8 +250,6 @@ function renderStoryOptions(stories) {
     storyOptions.append(label);
   }
 
-  storyFilter.disabled = stories.length === 0;
-  storyFilter.placeholder = stories.length > 0 ? 'Ketik ID atau judul' : 'Tidak ada User Story';
   storyPickerSummary.textContent = stories.length > 0
     ? `Pilih User Story (${stories.length} tersedia)`
     : 'Tidak ada User Story pada sprint ini';
@@ -252,15 +363,18 @@ forgetButton.addEventListener('click', async () => {
 });
 
 projectSelect.addEventListener('change', loadTeams);
-teamSelect.addEventListener('change', loadIterations);
-iterationSelect.addEventListener('change', loadStoryOptions);
-
-storyFilter.addEventListener('input', () => {
-  const filter = storyFilter.value.trim().toLowerCase();
-  for (const option of storyOptions.querySelectorAll('.story-option')) {
-    option.hidden = !option.dataset.search.includes(filter);
-  }
+teamSelect.addEventListener('change', () => {
+  teamFilter.value = '';
+  renderTeamPicker();
+  loadIterations();
 });
+iterationSelect.addEventListener('change', () => {
+  iterationFilter.value = '';
+  renderIterationPicker();
+  loadStoryOptions();
+});
+teamFilter.addEventListener('input', renderTeamPicker);
+iterationFilter.addEventListener('input', renderIterationPicker);
 
 storyButton.addEventListener('click', async () => {
   const message = document.querySelector('#story-message');

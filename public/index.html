@@ -60,6 +60,12 @@
         font-weight: 600;
       }
 
+      .field-label {
+        display: block;
+        margin: 14px 0 6px;
+        font-weight: 600;
+      }
+
       input, select, button {
         box-sizing: border-box;
         min-height: 40px;
@@ -156,6 +162,61 @@
         margin-top: 3px;
       }
 
+      .search-picker {
+        position: relative;
+        margin-top: 6px;
+        border: 1px solid #bdc9d8;
+        border-radius: 6px;
+        background: #fff;
+      }
+
+      .search-picker summary {
+        min-height: 22px;
+        padding: 8px 10px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      .search-picker[data-disabled="true"] summary {
+        cursor: not-allowed;
+        opacity: 0.6;
+      }
+
+      .picker-panel {
+        padding: 8px;
+        border-top: 1px solid #dce4ef;
+      }
+
+      .picker-options {
+        max-height: 240px;
+        overflow: auto;
+        margin-top: 6px;
+      }
+
+      button.picker-option {
+        display: block;
+        width: 100%;
+        min-height: 36px;
+        margin: 0;
+        padding: 7px 8px;
+        border: 0;
+        border-radius: 4px;
+        background: #fff;
+        color: #172b4d;
+        font-weight: 400;
+        text-align: left;
+      }
+
+      button.picker-option:hover,
+      button.picker-option[aria-selected="true"] {
+        background: #eaf2fb;
+      }
+
+      .picker-empty {
+        margin: 8px;
+        color: #526581;
+      }
+
       .story-field pre {
         overflow-wrap: anywhere;
         white-space: pre-wrap;
@@ -207,14 +268,28 @@
             </select>
           </div>
           <div>
-            <label for="team">Team</label>
-            <select id="team" disabled>
+            <span class="field-label">Team</span>
+            <details id="team-picker" class="search-picker" data-disabled="true">
+              <summary id="team-summary" aria-disabled="true">Pilih project terlebih dahulu</summary>
+              <div class="picker-panel">
+                <input id="team-filter" type="search" disabled placeholder="Cari team" aria-label="Cari team">
+                <div id="team-options" class="picker-options" role="listbox" aria-label="Pilihan team"></div>
+              </div>
+            </details>
+            <select id="team" hidden tabindex="-1" aria-hidden="true" disabled>
               <option value="">Pilih project terlebih dahulu</option>
             </select>
           </div>
           <div>
-            <label for="iteration">Sprint</label>
-            <select id="iteration" disabled>
+            <span class="field-label">Sprint</span>
+            <details id="iteration-picker" class="search-picker" data-disabled="true">
+              <summary id="iteration-summary" aria-disabled="true">Pilih team terlebih dahulu</summary>
+              <div class="picker-panel">
+                <input id="iteration-filter" type="search" disabled placeholder="Cari sprint" aria-label="Cari sprint">
+                <div id="iteration-options" class="picker-options" role="listbox" aria-label="Pilihan sprint"></div>
+              </div>
+            </details>
+            <select id="iteration" hidden tabindex="-1" aria-hidden="true" disabled>
               <option value="">Pilih team terlebih dahulu</option>
             </select>
           </div>
@@ -225,8 +300,6 @@
       <section aria-labelledby="story-heading">
         <h2 id="story-heading">User Story</h2>
         <p class="muted">Daftar difilter berdasarkan Area Path team dan sprint yang dipilih. Centang satu atau lebih untuk mengambil detailnya.</p>
-        <label for="story-filter">Cari berdasarkan ID atau judul</label>
-        <input id="story-filter" type="search" disabled placeholder="Pilih sprint terlebih dahulu">
         <details id="story-picker" class="story-picker">
           <summary id="story-picker-summary">Pilih project, team, dan sprint terlebih dahulu</summary>
           <div class="story-picker-content">

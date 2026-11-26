@@ -51,6 +51,7 @@ Timeline ini dihitung relatif dari hari mulai (H1), bukan tanggal kalender terte
 
 - [ ] Validasi autentikasi dengan organisasi Azure DevOps sebenarnya.
 - [x] Implementasikan pengambilan project, team, dan sprint.
+- [x] Tambahkan pencarian pada pilihan team dan sprint.
 - [x] Implementasikan pencarian User Story berdasarkan ID.
 - [x] Tampilkan User Story dalam dropdown multi-select, difilter berdasarkan Area Path team dan sprint terpilih.
 - [x] Baca judul, deskripsi, acceptance criteria, tags, iteration path, dan child tasks.
