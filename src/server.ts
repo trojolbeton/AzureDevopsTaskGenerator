@@ -1,11 +1,28 @@
 import { createReadStream, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { extname, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AzureDevOpsClient, AzureDevOpsError } from './azure-devops.js';
 
+const require = createRequire(import.meta.url);
+const keytar = require('keytar') as typeof import('keytar');
 const host = '127.0.0.1';
 const defaultPort = 4173;
-const publicDirectory = fileURLToPath(new URL('../public/', import.meta.url));
+const publicDirectory = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
+const credentialService = 'AzureDevOpsTaskGenerator';
+const maxRequestBytes = 16 * 1024;
+let activeOrganization: string | undefined;
+
+class HttpError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number
+  ) {
+    super(message);
+    this.name = 'HttpError';
+  }
+}
 
 function getPort(value: string | undefined): number {
   if (value === undefined || value === '') {
@@ -30,27 +47,87 @@ function sendText(response: ServerResponse, statusCode: number, body: string): v
   response.end(body);
 }
 
-function handleRequest(request: IncomingMessage, response: ServerResponse): void {
-  const requestUrl = new URL(request.url ?? '/', `http://${host}`);
+function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
+  response.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer'
+  });
+  response.end(JSON.stringify(body));
+}
 
-  if (request.method !== 'GET') {
-    sendText(response, 405, 'Method not allowed');
-    return;
+async function readJsonBody(request: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buffer.length;
+    if (totalBytes > maxRequestBytes) {
+      throw new HttpError('Ukuran request terlalu besar.', 413);
+    }
+    chunks.push(buffer);
   }
 
-  if (requestUrl.pathname === '/api/health') {
-    response.writeHead(200, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff'
-    });
-    response.end(JSON.stringify({ status: 'ok' }));
-    return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError('Isi request JSON tidak valid.', 400);
   }
 
-  const relativePath = requestUrl.pathname === '/' ? 'index.html' : requestUrl.pathname.slice(1);
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new HttpError('Format request tidak valid.', 400);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function requireText(value: unknown, label: string): string {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new HttpError(`${label} wajib diisi.`, 400);
+  }
+  return value.trim();
+}
+
+function requireOrganization(value: unknown): string {
+  const organization = requireText(value, 'Organisasi');
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(organization)) {
+    throw new HttpError('Nama organisasi Azure DevOps tidak valid.', 400);
+  }
+  return organization;
+}
+
+async function credentialFor(organization: string): Promise<string> {
+  try {
+    const pat = await keytar.getPassword(credentialService, organization);
+    if (!pat) {
+      throw new HttpError('PAT belum tersimpan. Masukkan PAT untuk menghubungkan akun.', 401);
+    }
+    return pat;
+  } catch (error) {
+    if (error instanceof HttpError) {
+      throw error;
+    }
+    throw new HttpError(
+      'Windows Credential Manager tidak dapat diakses. Periksa konfigurasi Windows lalu coba lagi.',
+      503
+    );
+  }
+}
+
+async function activeClient(): Promise<AzureDevOpsClient> {
+  if (!activeOrganization) {
+    throw new HttpError('Hubungkan organisasi Azure DevOps terlebih dahulu.', 401);
+  }
+  const pat = await credentialFor(activeOrganization);
+  return new AzureDevOpsClient(activeOrganization, pat);
+}
+
+async function serveStatic(pathname: string, response: ServerResponse): Promise<void> {
+  const relativePath = pathname === '/' ? 'index.html' : pathname.slice(1);
   const filePath = resolve(publicDirectory, relativePath);
-  if (!filePath.startsWith(`${resolve(publicDirectory)}\\`) && filePath !== resolve(publicDirectory, 'index.html')) {
+  if (!filePath.startsWith(`${publicDirectory}${sep}`)) {
     sendText(response, 403, 'Forbidden');
     return;
   }
@@ -66,7 +143,11 @@ function handleRequest(request: IncomingMessage, response: ServerResponse): void
     throw error;
   }
 
-  const contentType = extname(filePath) === '.html' ? 'text/html; charset=utf-8' : 'application/octet-stream';
+  const contentType = extname(filePath) === '.html'
+    ? 'text/html; charset=utf-8'
+    : extname(filePath) === '.js'
+      ? 'text/javascript; charset=utf-8'
+      : 'application/octet-stream';
   response.writeHead(200, {
     'Content-Length': fileSize,
     'Content-Type': contentType,
@@ -86,17 +167,130 @@ function handleRequest(request: IncomingMessage, response: ServerResponse): void
   fileStream.pipe(response);
 }
 
-const server = createServer((request, response) => {
-  try {
-    handleRequest(request, response);
-  } catch (error) {
-    console.error('Request failed:', error);
-    if (!response.headersSent) {
-      sendText(response, 500, 'Internal server error');
-    } else {
-      response.destroy();
-    }
+async function handleApi(
+  request: IncomingMessage,
+  response: ServerResponse,
+  requestUrl: URL
+): Promise<boolean> {
+  if (!requestUrl.pathname.startsWith('/api/')) {
+    return false;
   }
+
+  if (request.method === 'GET' && requestUrl.pathname === '/api/health') {
+    sendJson(response, 200, { status: 'ok' });
+    return true;
+  }
+
+  if (request.method === 'GET' && requestUrl.pathname === '/api/connection') {
+    sendJson(response, 200, { organization: activeOrganization ?? null });
+    return true;
+  }
+
+  if (request.method === 'POST' && requestUrl.pathname === '/api/connection') {
+    const body = await readJsonBody(request);
+    const organization = requireOrganization(body.organization);
+    const providedPat = typeof body.pat === 'string' ? body.pat.trim() : '';
+    const pat = providedPat || await credentialFor(organization);
+    const client = new AzureDevOpsClient(organization, pat);
+    const projects = await client.listProjects();
+
+    if (providedPat) {
+      try {
+        await keytar.setPassword(credentialService, organization, providedPat);
+      } catch {
+        throw new HttpError(
+          'PAT valid, tetapi gagal disimpan di Windows Credential Manager. Tidak ada perubahan yang disimpan.',
+          503
+        );
+      }
+    }
+
+    activeOrganization = organization;
+    sendJson(response, 200, { organization, projectCount: projects.length });
+    return true;
+  }
+
+  if (request.method === 'DELETE' && requestUrl.pathname === '/api/connection') {
+    const organization = activeOrganization;
+    if (organization) {
+      try {
+        await keytar.deletePassword(credentialService, organization);
+      } catch {
+        throw new HttpError('Gagal menghapus PAT dari Windows Credential Manager.', 503);
+      }
+    }
+    activeOrganization = undefined;
+    sendJson(response, 200, { status: 'disconnected' });
+    return true;
+  }
+
+  const dataRoutes = ['/api/projects', '/api/teams', '/api/iterations', '/api/story'];
+  if (!dataRoutes.includes(requestUrl.pathname)) {
+    sendJson(response, 404, { error: 'Endpoint API tidak ditemukan.' });
+    return true;
+  }
+  if (request.method !== 'GET') {
+    sendJson(response, 405, { error: 'Method tidak diizinkan.' });
+    return true;
+  }
+
+  const client = await activeClient();
+  if (request.method === 'GET' && requestUrl.pathname === '/api/projects') {
+    sendJson(response, 200, await client.listProjects());
+    return true;
+  }
+
+  if (request.method === 'GET' && requestUrl.pathname === '/api/teams') {
+    const project = requireText(requestUrl.searchParams.get('project'), 'Project');
+    sendJson(response, 200, await client.listTeams(project));
+    return true;
+  }
+
+  if (request.method === 'GET' && requestUrl.pathname === '/api/iterations') {
+    const project = requireText(requestUrl.searchParams.get('project'), 'Project');
+    const team = requireText(requestUrl.searchParams.get('team'), 'Team');
+    sendJson(response, 200, await client.listIterations(project, team));
+    return true;
+  }
+
+  if (request.method === 'GET' && requestUrl.pathname === '/api/story') {
+    const project = requireText(requestUrl.searchParams.get('project'), 'Project');
+    const idValue = requireText(requestUrl.searchParams.get('id'), 'ID User Story');
+    const id = Number(idValue);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new HttpError('ID User Story harus berupa bilangan bulat positif.', 400);
+    }
+    sendJson(response, 200, await client.getStory(project, id));
+    return true;
+  }
+
+  return false;
+}
+
+async function handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const requestUrl = new URL(request.url ?? '/', `http://${host}`);
+  try {
+    const handled = await handleApi(request, response, requestUrl);
+    if (handled) {
+      return;
+    }
+    if (request.method !== 'GET') {
+      sendText(response, 405, 'Method not allowed');
+      return;
+    }
+    await serveStatic(requestUrl.pathname, response);
+  } catch (error) {
+    if (error instanceof HttpError || error instanceof AzureDevOpsError) {
+      sendJson(response, error.statusCode, { error: error.message });
+      return;
+    }
+    console.error('Request failed:', error);
+    sendJson(response, 500, { error: 'Terjadi kesalahan internal. Coba lagi.' });
+  }
+}
+
+const server = createServer((request, response) => {
+  void handleRequest(request, response);
 });
 
 server.on('error', (error) => {

@@ -49,10 +49,13 @@ Timeline ini dihitung relatif dari hari mulai (H1), bukan tanggal kalender terte
 
 ### H4-H6 — Integrasi Azure DevOps untuk membaca data
 
-- [ ] Uji autentikasi Azure DevOps.
-- [ ] Ambil daftar project, team, dan sprint.
-- [ ] Cari User Story berdasarkan ID.
-- [ ] Baca acceptance criteria dan child tasks.
+- [ ] Validasi autentikasi dengan organisasi Azure DevOps sebenarnya.
+- [x] Implementasikan pengambilan project, team, dan sprint.
+- [x] Implementasikan pencarian User Story berdasarkan ID.
+- [x] Baca judul, deskripsi, acceptance criteria, tags, iteration path, dan child tasks.
+- [x] Uji klien REST API dengan respons tiruan, termasuk penolakan PAT.
+
+Catatan: uji akses live masih menunggu organisasi dan PAT yang diizinkan.
 
 ### H7-H8 — Integrasi Copilot
 

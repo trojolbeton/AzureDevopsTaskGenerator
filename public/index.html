@@ -19,8 +19,8 @@
       }
 
       main {
-        width: min(760px, calc(100% - 40px));
-        margin: 72px auto;
+        width: min(820px, calc(100% - 40px));
+        margin: 56px auto;
       }
 
       .eyebrow {
@@ -36,14 +36,13 @@
         font-size: clamp(2rem, 5vw, 3rem);
       }
 
-      .intro {
+      .intro, .muted {
         color: #526581;
-        font-size: 1.1rem;
         line-height: 1.6;
       }
 
       section {
-        margin-top: 32px;
+        margin-top: 24px;
         padding: 24px;
         border: 1px solid #dce4ef;
         border-radius: 12px;
@@ -55,29 +54,72 @@
         margin-top: 0;
       }
 
-      .status {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 7px 11px;
-        border-radius: 999px;
-        background: #e8f7ef;
-        color: #176b3a;
-        font-size: 0.9rem;
+      label {
+        display: block;
+        margin: 14px 0 6px;
         font-weight: 600;
       }
 
-      .dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: currentColor;
+      input, select, button {
+        box-sizing: border-box;
+        min-height: 40px;
+        padding: 8px 10px;
+        border: 1px solid #bdc9d8;
+        border-radius: 6px;
+        font: inherit;
       }
 
-      ol {
-        padding-left: 22px;
+      input, select {
+        width: 100%;
+        background: #fff;
+      }
+
+      button {
+        margin-top: 16px;
+        border-color: #0759a5;
+        background: #0759a5;
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      button:disabled, select:disabled {
+        cursor: not-allowed;
+        opacity: 0.6;
+      }
+
+      button.secondary {
+        border-color: #bdc9d8;
+        background: #fff;
+        color: #172b4d;
+      }
+
+      .field-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 0 16px;
+      }
+
+      .message {
+        min-height: 1.5em;
+        margin-bottom: 0;
+        color: #176b3a;
+      }
+
+      .message.error {
+        color: #a4262c;
+      }
+
+      .story-field {
+        padding-top: 12px;
+        border-top: 1px solid #e6ebf2;
+      }
+
+      .story-field pre {
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+        font: inherit;
         color: #526581;
-        line-height: 1.8;
       }
 
       code {
@@ -92,25 +134,67 @@
       <p class="eyebrow">MVP · aplikasi lokal</p>
       <h1>Azure DevOps Task Generator</h1>
       <p class="intro">
-        Susun usulan task dari User Story dengan bantuan Copilot, tinjau terlebih dahulu,
-        lalu buat task yang disetujui di Azure Boards.
+        Hubungkan Azure DevOps untuk memilih project dan sprint, lalu baca User Story beserta child task-nya.
       </p>
 
-      <section aria-labelledby="status-heading">
-        <h2 id="status-heading">Status aplikasi</h2>
-        <p><span class="status"><span class="dot" aria-hidden="true"></span>Server lokal aktif</span></p>
-        <p>Fondasi aplikasi siap. Integrasi Azure DevOps dan Copilot belum dikonfigurasi.</p>
+      <section aria-labelledby="connection-heading">
+        <h2 id="connection-heading">Koneksi Azure DevOps</h2>
+        <p class="muted">
+          PAT hanya digunakan oleh server lokal dan disimpan di Windows Credential Manager.
+          Masukkan PAT sekali; setelah tersimpan, kolom boleh dikosongkan untuk menghubungkan kembali.
+        </p>
+        <form id="connection-form">
+          <label for="organization">Nama organisasi</label>
+          <input id="organization" name="organization" required autocomplete="organization"
+                 placeholder="contoh: fabrikam">
+          <label for="pat">Personal Access Token (PAT)</label>
+          <input id="pat" name="pat" type="password" autocomplete="off"
+                 placeholder="Kosongkan jika PAT sudah tersimpan">
+          <button id="connect-button" type="submit">Hubungkan dan uji akses</button>
+          <button id="forget-button" class="secondary" type="button" hidden>Hapus koneksi dan PAT tersimpan</button>
+          <p id="connection-message" class="message" role="status" aria-live="polite"></p>
+        </form>
       </section>
 
-      <section aria-labelledby="next-heading">
-        <h2 id="next-heading">Tahap berikutnya</h2>
-        <ol>
-          <li>Uji akses Azure DevOps dan login Copilot CLI.</li>
-          <li>Tambahkan halaman koneksi dan pengambilan project/sprint.</li>
-          <li>Ambil User Story dan tampilkan task yang sudah ada.</li>
-        </ol>
-        <p>Server hanya menerima koneksi dari laptop ini melalui <code>127.0.0.1</code>.</p>
+      <section aria-labelledby="selection-heading">
+        <h2 id="selection-heading">Project dan sprint</h2>
+        <div class="field-grid">
+          <div>
+            <label for="project">Project</label>
+            <select id="project" disabled>
+              <option value="">Hubungkan Azure DevOps terlebih dahulu</option>
+            </select>
+          </div>
+          <div>
+            <label for="team">Team</label>
+            <select id="team" disabled>
+              <option value="">Pilih project terlebih dahulu</option>
+            </select>
+          </div>
+          <div>
+            <label for="iteration">Sprint</label>
+            <select id="iteration" disabled>
+              <option value="">Pilih team terlebih dahulu</option>
+            </select>
+          </div>
+        </div>
+        <p id="selection-message" class="message" role="status" aria-live="polite"></p>
       </section>
+
+      <section aria-labelledby="story-heading">
+        <h2 id="story-heading">User Story</h2>
+        <form id="story-form">
+          <label for="story-id">ID User Story</label>
+          <input id="story-id" name="story-id" inputmode="numeric" pattern="[0-9]+" required
+                 placeholder="contoh: 12345">
+          <button id="story-button" type="submit" disabled>Ambil detail User Story</button>
+          <p id="story-message" class="message" role="status" aria-live="polite"></p>
+        </form>
+        <div id="story-details"></div>
+      </section>
+
+      <p class="muted">Server hanya menerima koneksi dari laptop ini melalui <code>127.0.0.1</code>.</p>
     </main>
+    <script src="/app.js" defer></script>
   </body>
 </html>
