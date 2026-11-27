@@ -133,10 +133,14 @@ test('asks Copilot once to correct an invalid story result', async (t) => {
 
   assert.equal(result[0].storyId, 42);
   assert.equal(result[0].tasks[0].estimate, 4);
+  assert.equal(result[0].tasks[0].title, 'Support testing — Example story');
+  assert.match(result[0].tasks[0].description, /feedback/);
   assert.equal(requests.length, 2);
   assert.match(requests[0].prompt, /nilai id story sebagai storyId/);
   assert.match(requests[0].prompt, /bahasa Indonesia/);
   assert.match(requests[0].prompt, /developer frontend/);
+  assert.match(requests[0].prompt, /tepat satu dari task yang sudah direncanakan sebagai task Support testing/);
+  assert.match(requests[0].prompt, /feedback pengujian/);
   assert.match(requests[1].prompt, /ID story yang tidak dipilih/);
   assert.deepEqual(requests[1].responseSchema, requests[0].responseSchema);
   assert.equal(disconnected, true);
@@ -249,4 +253,26 @@ test('assigns the exact sprint total across multiple stories and tasks', async (
   assert.equal(estimates.reduce((sum, hours) => sum + hours, 0), 80);
   assert.ok(estimates.every((hours) => Number.isInteger(hours) && hours >= 1));
   assert.deepEqual(suggestions.map((item) => item.tasks.length), [1, 2, 2, 4, 1]);
+  assert.ok(suggestions.every((item) => item.tasks.at(-1).title.startsWith('Support testing — ')));
+  assert.ok(suggestions.every((item) => item.tasks.at(-1).taskType === 'Support testing'));
+});
+
+test('does not request a developer testing-support task for the tester role', async (t) => {
+  let prompt;
+  t.mock.method(CopilotClient.prototype, 'start', async () => {});
+  t.mock.method(CopilotClient.prototype, 'stop', async () => []);
+  t.mock.method(CopilotClient.prototype, 'createSession', async () => ({
+    async sendAndWait(request) {
+      prompt = request.prompt;
+      return { data: { content: JSON.stringify(validResult()) } };
+    },
+    async disconnect() {}
+  }));
+
+  const suggestions = await generateTaskSuggestions([story], {
+    language: 'id', role: 'tester', mode: 'per-story', tasksPerStory: 1, hoursPerTask: 4
+  });
+  assert.match(prompt, /peran tester/);
+  assert.doesNotMatch(prompt, /task Support testing/);
+  assert.equal(suggestions[0].tasks[0].title, 'Implement feature');
 });

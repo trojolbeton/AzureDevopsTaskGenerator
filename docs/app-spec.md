@@ -103,6 +103,7 @@ Pilihan generasi dan estimasi:
 
 - Bahasa judul, deskripsi, jenis task, dan asumsi mengikuti pilihan Indonesia atau Inggris. Acceptance criteria yang dirujuk tetap disalin sesuai sumber.
 - Pilihan peran tunggal adalah developer FE, developer BE, developer full-stack, atau tester.
+- Untuk tiap story pada peran developer FE, BE, atau full-stack, satu task dari jumlah yang direncanakan menjadi task **Support testing** untuk mendampingi tester, menangani feedback pengujian dalam lingkup story, dan membantu verifikasi ulang. Task ini tidak menambah jumlah task rencana. Peran tester tidak mendapat task support khusus developer.
 - Mode per-story menghasilkan jumlah task yang sama pada setiap story, masing-masing dengan jam yang sama sesuai input.
 - Mode sprint menentukan jumlah task per story dengan `max(1, round((bobot story / bobot terbesar) * maksimum task per story))`. Story Points kosong atau nol menggunakan bobot 1.
 - Setiap task memperoleh minimal 1 jam. Sisa jam dibagi secara proporsional terhadap bobot Story Points dan dialokasikan sebagai jam bulat sehingga total estimasi sama persis dengan total jam sprint. Request ditolak jika total jam tidak cukup untuk jumlah task yang direncanakan.

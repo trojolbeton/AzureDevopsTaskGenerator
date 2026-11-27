@@ -68,6 +68,7 @@ Catatan: API baca telah diimplementasikan; uji live pada organisasi target perlu
 - [x] Validasi story ID, struktur, jumlah task, dan detail respons.
 - [x] Minta Copilot memperbaiki respons satu kali jika tidak valid.
 - [x] Tambahkan pilihan bahasa (Indonesia/Inggris) dan peran (FE/BE/full-stack/tester).
+- [x] Sertakan satu task Support testing per story untuk peran developer sebagai bagian dari jumlah task yang direncanakan.
 - [x] Tambahkan mode jumlah task/jam per story dan mode total jam sprint berbobot Story Points.
 
 Catatan: SDK berjalan tanpa tools; Copilot hanya membuat usulan. Implementasi tidak membuat perubahan Azure DevOps.

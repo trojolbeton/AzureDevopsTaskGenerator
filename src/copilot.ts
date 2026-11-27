@@ -291,6 +291,10 @@ export async function generateTaskSuggestions(
         'Hubungkan task ke acceptance criteria yang relevan dengan menyalin teks kriterianya secara akurat.',
         `Tulis judul, deskripsi, jenis task, dan asumsi dalam bahasa ${options.language === 'id' ? 'Indonesia' : 'Inggris'}. Teks acceptance criteria harus tetap persis seperti sumbernya.`,
         `Usulkan hanya task yang sesuai dengan peran ${roles[options.role]}.`,
+        ...(options.role === 'tester' ? [] : [
+          'Untuk setiap story, jadikan tepat satu dari task yang sudah direncanakan sebagai task Support testing; jangan menambah jumlah task.',
+          'Task Support testing harus menyediakan waktu developer untuk mendampingi tester, meninjau feedback pengujian pada story tersebut, memperbaiki masalah dalam lingkup story, dan membantu verifikasi ulang.'
+        ]),
         'Kembalikan tepat satu hasil untuk setiap story dalam konteks. Salin nilai id story sebagai storyId tanpa mengubahnya; jangan menambahkan atau mengulang storyId.',
         'Ikuti jumlah task dan total jam untuk setiap story pada rencana berikut. Bagi pekerjaan secara seimbang; aplikasi akan menetapkan estimasi jam per task sesuai rencana.',
         JSON.stringify(plans),
@@ -312,7 +316,7 @@ export async function generateTaskSuggestions(
             throw new CopilotError('Copilot tidak mengembalikan usulan task. Coba lagi.');
           }
           const suggestions = parseTaskSuggestions(content, stories);
-          return applyPlans(suggestions, plansById);
+          return applyPlans(suggestions, plansById, options);
         } catch (error) {
           if (!(error instanceof CopilotError) || attempt === 1) {
             throw error;
@@ -327,7 +331,8 @@ export async function generateTaskSuggestions(
 
         function applyPlans(
           suggestions: StoryTaskSuggestions[],
-          plansById: Map<number, StoryPlan>
+          plansById: Map<number, StoryPlan>,
+          generationOptions: GenerationOptions
         ): StoryTaskSuggestions[] {
           return suggestions.map((suggestion) => {
             const plan = plansById.get(suggestion.storyId);
@@ -336,12 +341,33 @@ export async function generateTaskSuggestions(
             }
             const hoursPerTask = Math.floor(plan.totalHours / plan.taskCount);
             const extraHours = plan.totalHours % plan.taskCount;
+            const tasks = suggestion.tasks.map((task, index) => ({
+              ...task,
+              estimate: hoursPerTask + (index < extraHours ? 1 : 0)
+            }));
+            if (generationOptions.role !== 'tester') {
+              const supportTask = tasks[tasks.length - 1];
+              if (!supportTask) {
+                throw new CopilotError('Slot task Support testing tidak tersedia.');
+              }
+              const story = stories.find((item) => item.id === suggestion.storyId);
+              const title = generationOptions.language === 'id'
+                ? `Support testing — ${story?.title ?? suggestion.storyId}`
+                : `Testing support — ${story?.title ?? suggestion.storyId}`;
+              tasks[tasks.length - 1] = {
+                ...supportTask,
+                title,
+                description: generationOptions.language === 'id'
+                  ? 'Mendampingi tester menguji User Story ini, meninjau dan menindaklanjuti feedback, memperbaiki masalah dalam lingkup story, serta membantu pengujian ulang. Sediakan waktu untuk feedback tester dan verifikasi perbaikannya.'
+                  : 'Support the tester with this User Story, review and address testing feedback, fix issues within the story scope, and help retest. Reserve time for tester feedback and verification of fixes.',
+                taskType: generationOptions.language === 'id' ? 'Support testing' : 'Testing support',
+                relatedAcceptanceCriteria: [],
+                assumptions: []
+              };
+            }
             return {
               ...suggestion,
-              tasks: suggestion.tasks.map((task, index) => ({
-                ...task,
-                estimate: hoursPerTask + (index < extraHours ? 1 : 0)
-              }))
+              tasks
             };
           });
         }
