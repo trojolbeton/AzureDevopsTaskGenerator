@@ -33,6 +33,6 @@ Jangan masukkan PAT ke source code, URL, file konfigurasi, atau log. Pengujian A
 2. Jika tidak menyimpan GitHub PAT, pastikan Copilot CLI sudah login dengan akun GitHub yang memiliki akses Copilot.
 3. Pilih User Story dan ambil detailnya.
 4. Sebelum menekan **Buat usulan task dengan Copilot**, pastikan kebijakan organisasi mengizinkan pengiriman detail story ke layanan GitHub Copilot.
-5. Tinjau usulan yang muncul. Aplikasi memvalidasi format hasil dan tidak membuat atau mengubah work item di Azure DevOps.
+5. Tinjau usulan yang muncul. Aplikasi memvalidasi format hasil dan tidak membuat atau mengubah work item di Azure DevOps. Jika respons tidak valid, aplikasi meminta Copilot memperbaikinya satu kali; permintaan tambahan ini dapat menggunakan kuota Copilot.
 
 Gunakan **Hapus GitHub PAT dan gunakan login Copilot CLI** untuk menghapus token tersimpan dan kembali ke autentikasi Copilot CLI. Jika proses gagal, periksa token atau login Copilot, akses/kuota akun, koneksi internet, serta kebijakan organisasi. Fitur edit, persetujuan, dan pembuatan task akan dikerjakan pada tahap berikutnya.

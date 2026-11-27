@@ -206,12 +206,17 @@ export function parseTaskSuggestions(
     if (!isRecord(result)
       || !hasExactKeys(result, ['storyId', 'tasks'])
       || typeof result.storyId !== 'number'
-      || !Number.isSafeInteger(result.storyId)
-      || !expectedIds.has(result.storyId)
-      || receivedIds.has(result.storyId)
-      || !Array.isArray(result.tasks)
-      || result.tasks.length === 0) {
+      || !Number.isSafeInteger(result.storyId)) {
       throw new CopilotError('Copilot mengembalikan daftar story atau task yang tidak valid.');
+    }
+    if (!expectedIds.has(result.storyId)) {
+      throw new CopilotError('Copilot mengembalikan ID story yang tidak dipilih.');
+    }
+    if (receivedIds.has(result.storyId)) {
+      throw new CopilotError('Copilot mengembalikan ID story lebih dari sekali.');
+    }
+    if (!Array.isArray(result.tasks) || result.tasks.length === 0) {
+      throw new CopilotError('Copilot harus mengembalikan minimal satu task untuk setiap story.');
     }
     receivedIds.add(result.storyId);
 
@@ -274,20 +279,38 @@ export async function generateTaskSuggestions(
         'Hindari task yang tumpang tindih atau mengulang child task yang sudah ada.',
         'Jangan mengarang detail. Letakkan hal yang belum jelas di assumptions; isi taskType dan estimate dengan null jika tidak cukup konteks.',
         'Hubungkan task ke acceptance criteria yang relevan dengan menyalin teks kriterianya secara akurat.',
-        'Buat task secukupnya sesuai kebutuhan, dan kembalikan satu hasil untuk setiap storyId.',
+        'Kembalikan tepat satu hasil untuk setiap story dalam konteks. Salin nilai id story sebagai storyId tanpa mengubahnya; jangan menambahkan atau mengulang storyId.',
+        'Buat minimal satu task untuk setiap story dan isi semua field sesuai format yang diminta.',
         'Konteks User Story:',
         JSON.stringify(stories)
       ].join('\n\n');
 
-      const response = await session.sendAndWait(
-        { prompt, responseSchema },
-        120_000
-      );
-      const content = response?.data.content;
-      if (typeof content !== 'string' || content.trim() === '') {
-        throw new CopilotError('Copilot tidak mengembalikan usulan task. Coba lagi.');
+      let nextPrompt = prompt;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await session.sendAndWait(
+          { prompt: nextPrompt, responseSchema },
+          120_000
+        );
+        const content = response?.data.content;
+        console.log('Respons Copilot:', content);
+        try {
+          if (typeof content !== 'string' || content.trim() === '') {
+            throw new CopilotError('Copilot tidak mengembalikan usulan task. Coba lagi.');
+          }
+          return parseTaskSuggestions(content, stories);
+        } catch (error) {
+          if (!(error instanceof CopilotError) || attempt === 1) {
+            throw error;
+          }
+          nextPrompt = [
+            `Respons sebelumnya tidak valid: ${error.message}`,
+            'Perbaiki respons berdasarkan konteks User Story sebelumnya.',
+            'Kembalikan tepat satu hasil per story, dengan storyId sama dengan id story dan minimal satu task per story.',
+            'Kembalikan seluruh hasil dalam format yang diminta.'
+          ].join('\n\n');
+        }
       }
-      return parseTaskSuggestions(content, stories);
+      throw new CopilotError('Copilot tidak mengembalikan usulan task yang valid.');
     } finally {
       await session.disconnect();
     }
