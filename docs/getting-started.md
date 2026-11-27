@@ -17,15 +17,17 @@
 Server hanya bind ke `127.0.0.1`. Port dapat diubah menggunakan variabel lingkungan `PORT` (1-65535).
 Endpoint `GET /api/health` mengembalikan status server tanpa informasi rahasia.
 
-## Koneksi Azure DevOps (fitur baca)
+## Koneksi Azure DevOps
 
 1. Masukkan nama organisasi Azure DevOps (bukan URL lengkap).
-2. Masukkan PAT dengan izin baca project/team dan work item, lalu pilih **Hubungkan dan uji akses**.
+2. Masukkan PAT dengan izin baca project/team/work item dan izin work item write (`vso.work_write`), lalu pilih **Hubungkan dan uji akses**.
 3. PAT divalidasi sebelum disimpan di Windows Credential Manager. Setelah tersimpan, kolom PAT dapat dikosongkan untuk menghubungkan kembali.
 4. Pilih project, lalu buka dropdown Team atau Sprint untuk mencari opsi di dalamnya. Dropdown User Story memfilter berdasarkan Area Path team dan sprint; centang satu atau lebih story, lalu ambil detail beserta child task yang sudah ada.
-5. Gunakan **Hapus koneksi dan PAT tersimpan** untuk menghapus kredensial dari Credential Manager.
+5. Setelah meninjau usulan task, klik **Post ke Azure** pada task yang ingin dibuat. Task menjadi child dari User Story terkait, memakai Area Path dan Iteration Path User Story, serta ditugaskan kepada akun Azure DevOps pemilik PAT tersimpan. Jika identitas tersebut tidak dapat dipastikan, aplikasi membatalkan pembuatan alih-alih memakai nilai default. Tombol menampilkan animasi saat mengirim, lalu menunjukkan ID dan nonaktif setelah berhasil.
+6. Jika child task dengan judul yang sama sudah ada, aplikasi tidak membuat duplikat dan tombol akan menunjukkan ID task yang ada. Jika posting gagal, pesan error ditampilkan dan tombol dapat dicoba kembali.
+7. Gunakan **Hapus koneksi dan PAT tersimpan** untuk menghapus kredensial dari Credential Manager.
 
-Jangan masukkan PAT ke source code, URL, file konfigurasi, atau log. Pengujian API otomatis menggunakan respons tiruan; koneksi ke organisasi Azure DevOps yang sebenarnya masih perlu divalidasi.
+Posting membuat perubahan nyata di Azure DevOps. Pastikan project, User Story, dan usulan task benar sebelum menekan tombol. Jangan masukkan PAT ke source code, URL, file konfigurasi, atau log. Pengujian API otomatis menggunakan respons tiruan; koneksi ke organisasi Azure DevOps yang sebenarnya masih perlu divalidasi.
 
 ## Membuat usulan task dengan Copilot
 
@@ -35,6 +37,6 @@ Jangan masukkan PAT ke source code, URL, file konfigurasi, atau log. Pengujian A
 4. Pilih bahasa dan satu peran, lalu pilih salah satu cara pembagian: jumlah task dan jam per task yang sama untuk setiap story, atau total jam sprint dan maksimum task per story. Untuk peran developer FE, BE, atau full-stack, satu task per story dialokasikan sebagai **Support testing** untuk membantu menangani feedback tester tanpa menambah jumlah task rencana.
 5. Pada mode sprint, jumlah task ditentukan proporsional terhadap Story Points relatif ke nilai terbesar (dibulatkan, minimal 1 dan maksimal sesuai pilihan). Story Points kosong atau nol menggunakan bobot 1. Setiap task memperoleh minimal 1 jam; sisa jam dibagi menurut bobot story dan dibulatkan menjadi jam bulat sehingga total tetap tepat. Total jam harus cukup untuk semua task. Aplikasi menetapkan estimasi tersebut, bukan mengandalkan perhitungan Copilot.
 6. Sebelum menekan **Buat usulan task dengan Copilot**, pastikan kebijakan organisasi mengizinkan pengiriman detail story ke layanan GitHub Copilot.
-7. Tinjau usulan yang muncul. Aplikasi memvalidasi format dan jumlah task dan tidak membuat atau mengubah work item di Azure DevOps. Jika respons tidak valid, aplikasi meminta Copilot memperbaikinya satu kali; permintaan tambahan ini dapat menggunakan kuota Copilot.
+7. Tinjau usulan yang muncul. Aplikasi memvalidasi format dan jumlah task; task tidak dibuat sampai tombol **Post ke Azure** diklik. Jika respons Copilot tidak valid, aplikasi meminta Copilot memperbaikinya satu kali; permintaan tambahan ini dapat menggunakan kuota Copilot.
 
-Gunakan **Hapus GitHub PAT dan gunakan login Copilot CLI** untuk menghapus token tersimpan dan kembali ke autentikasi Copilot CLI. Jika proses gagal, periksa token atau login Copilot, akses/kuota akun, koneksi internet, serta kebijakan organisasi. Fitur edit, persetujuan, dan pembuatan task akan dikerjakan pada tahap berikutnya.
+Gunakan **Hapus GitHub PAT dan gunakan login Copilot CLI** untuk menghapus token tersimpan dan kembali ke autentikasi Copilot CLI. Jika proses gagal, periksa token atau login Copilot, akses/kuota akun, koneksi internet, serta kebijakan organisasi. Usulan belum dapat diedit sebelum dipost.

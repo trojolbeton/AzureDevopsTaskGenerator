@@ -111,6 +111,7 @@ test('loads a story with its fields and only its child tasks', async () => {
           'Microsoft.VSTS.Common.AcceptanceCriteria': 'Criteria',
           'Microsoft.VSTS.Scheduling.StoryPoints': 5,
           'System.Tags': 'tag-a',
+          'System.AreaPath': 'Project\\Operations\\Frontend',
           'System.IterationPath': 'Project\\Sprint 1'
         },
         relations: [
@@ -132,6 +133,7 @@ test('loads a story with its fields and only its child tasks', async () => {
   assert.equal(story.title, 'Example story');
   assert.equal(story.acceptanceCriteria, 'Criteria');
   assert.equal(story.storyPoints, 5);
+  assert.equal(story.areaPath, 'Project\\Operations\\Frontend');
   assert.deepEqual(story.childTasks, [{ id: 51, title: 'Do work', type: 'Task' }]);
   assert.equal(requests.length, 2);
   assert.equal(requests[0].searchParams.get('fields'), null);
@@ -183,6 +185,210 @@ test('loads multiple stories and associates their child tasks', async () => {
   assert.equal(requests.length, 2);
   assert.equal(requests[0].searchParams.get('$expand'), 'relations');
   assert.equal(requests[0].searchParams.get('fields'), null);
+});
+
+test('creates a Task under its User Story with the story iteration and escaped description', async () => {
+  const requests = [];
+  globalThis.fetch = async (url, options) => {
+    const requestUrl = new URL(url);
+    requests.push({ requestUrl, options });
+    if (requestUrl.pathname.endsWith('/_apis/wit/workitems')) {
+      return Response.json({ value: [{
+        id: 42,
+        fields: {
+          'System.Title': 'Example story',
+          'System.WorkItemType': 'User Story',
+          'System.AreaPath': 'Project\\Operations\\Frontend',
+          'System.IterationPath': 'Project\\Sprint 1'
+        },
+        relations: []
+      }] });
+    }
+    if (requestUrl.pathname.endsWith('/_apis/connectionData')) {
+      return Response.json({
+        authenticatedUser: {
+          id: 'd291b0c4-a05c-4ea6-8df1-4b41d5f39eff',
+          providerDisplayName: 'Developer One'
+        }
+      });
+    }
+    return Response.json({ id: 51, url: 'https://dev.azure.com/example-org/_apis/wit/workItems/51' });
+  };
+
+  const result = await new AzureDevOpsClient('example-org', 'test-pat').createTask(
+    'Project One',
+    42,
+    { title: 'Build UI', description: '<script>\nDo work & test', estimate: 3 }
+  );
+
+  assert.deepEqual(result, {
+    id: 51,
+    url: 'https://dev.azure.com/example-org/_apis/wit/workItems/51',
+    created: true
+  });
+  assert.equal(requests[1].requestUrl.pathname,
+    '/example-org/_apis/connectionData');
+  assert.equal(requests[1].requestUrl.searchParams.get('api-version'), '7.1');
+  const createRequest = requests[2];
+  assert.equal(createRequest.requestUrl.pathname,
+    '/example-org/Project%20One/_apis/wit/workitems/$Task');
+  assert.equal(createRequest.requestUrl.searchParams.get('api-version'), '7.1');
+  assert.equal(createRequest.options.headers['Content-Type'], 'application/json-patch+json');
+  const operations = JSON.parse(createRequest.options.body);
+  assert.deepEqual(operations, [
+    { op: 'add', path: '/fields/System.Title', value: 'Build UI' },
+    {
+      op: 'add',
+      path: '/fields/System.Description',
+      value: '<p>&lt;script&gt;<br>Do work &amp; test</p>'
+    },
+    {
+      op: 'add',
+      path: '/fields/System.AreaPath',
+      value: 'Project\\Operations\\Frontend'
+    },
+    {
+      op: 'add',
+      path: '/fields/System.IterationPath',
+      value: 'Project\\Sprint 1'
+    },
+    {
+      op: 'add',
+      path: '/fields/System.AssignedTo',
+      value: {
+        displayName: 'Developer One',
+        url: 'https://vssps.dev.azure.com/example-org/_apis/Identities/d291b0c4-a05c-4ea6-8df1-4b41d5f39eff'
+      }
+    },
+    {
+      op: 'add',
+      path: '/relations/-',
+      value: {
+        rel: 'System.LinkTypes.Hierarchy-Reverse',
+        url: 'https://dev.azure.com/example-org/_apis/wit/workItems/42'
+      }
+    },
+    {
+      op: 'add',
+      path: '/fields/Microsoft.VSTS.Scheduling.OriginalEstimate',
+      value: 3
+    }
+  ]);
+});
+
+test('does not create another Task when a child with the same title already exists', async () => {
+  let createCalled = false;
+  globalThis.fetch = async (url) => {
+    const requestUrl = new URL(url);
+    if (requestUrl.searchParams.get('$expand') === 'relations') {
+      return Response.json({ value: [{
+        id: 42,
+        fields: {
+          'System.Title': 'Example story',
+          'System.WorkItemType': 'User Story',
+          'System.IterationPath': 'Project\\Sprint 1'
+        },
+        relations: [
+          { rel: 'System.LinkTypes.Hierarchy-Forward', url: 'https://dev.azure.com/org/_apis/wit/workItems/51' }
+        ]
+      }] });
+    }
+    if (requestUrl.pathname.endsWith('/_apis/wit/workitems')) {
+      return Response.json({ value: [{
+        id: 51,
+        fields: { 'System.Title': 'Build UI', 'System.WorkItemType': 'Task' }
+      }] });
+    }
+    createCalled = true;
+    return Response.json({ id: 52 });
+  };
+
+  const result = await new AzureDevOpsClient('example-org', 'test-pat').createTask(
+    'Project One',
+    42,
+    { title: ' build ui ', description: 'Do work', estimate: null }
+  );
+
+  assert.deepEqual(result, {
+    id: 51,
+    url: 'https://dev.azure.com/example-org/_apis/wit/workItems/51',
+    created: false
+  });
+  assert.equal(createCalled, false);
+});
+
+test('does not create a Task if the PAT owner identity cannot be resolved', async () => {
+  let createCalled = false;
+  globalThis.fetch = async (url) => {
+    const requestUrl = new URL(url);
+    if (requestUrl.pathname.endsWith('/_apis/wit/workitems')) {
+      return Response.json({ value: [{
+        id: 42,
+        fields: {
+          'System.Title': 'Example story',
+          'System.WorkItemType': 'User Story',
+          'System.AreaPath': 'Project\\Operations',
+          'System.IterationPath': 'Project\\Sprint 1'
+        },
+        relations: []
+      }] });
+    }
+    if (requestUrl.pathname.endsWith('/_apis/connectionData')) {
+      return Response.json({ authenticatedUser: { id: 'invalid' } });
+    }
+    createCalled = true;
+    return Response.json({ id: 51 });
+  };
+
+  await assert.rejects(
+    new AzureDevOpsClient('example-org', 'test-pat').createTask(
+      'Project One',
+      42,
+      { title: 'Build UI', description: 'Do work', estimate: null }
+    ),
+    (error) => error instanceof AzureDevOpsError
+      && error.message.includes('Identitas akun Azure DevOps pemilik PAT tidak dapat dipastikan')
+  );
+  assert.equal(createCalled, false);
+});
+
+test('does not create a Task when the User Story has no Area Path', async () => {
+  let connectionLookupCalled = false;
+  globalThis.fetch = async (url) => {
+    const requestUrl = new URL(url);
+    if (requestUrl.pathname.endsWith('/_apis/wit/workitems')) {
+      return Response.json({ value: [{
+        id: 42,
+        fields: {
+          'System.Title': 'Example story',
+          'System.WorkItemType': 'User Story',
+          'System.IterationPath': 'Project\\Sprint 1'
+        },
+        relations: []
+      }] });
+    }
+    if (requestUrl.pathname.endsWith('/_apis/connectionData')) {
+      connectionLookupCalled = true;
+      return Response.json({
+        authenticatedUser: {
+          id: 'd291b0c4-a05c-4ea6-8df1-4b41d5f39eff',
+          providerDisplayName: 'Developer One'
+        }
+      });
+    }
+    return Response.json({ id: 51 });
+  };
+
+  await assert.rejects(
+    new AzureDevOpsClient('example-org', 'test-pat').createTask(
+      'Project One',
+      42,
+      { title: 'Build UI', description: 'Do work', estimate: null }
+    ),
+    (error) => error instanceof AzureDevOpsError
+      && error.message.includes('User Story tidak memiliki Area Path')
+  );
+  assert.equal(connectionLookupCalled, false);
 });
 
 test('returns a clear error when Azure DevOps rejects the PAT', async () => {

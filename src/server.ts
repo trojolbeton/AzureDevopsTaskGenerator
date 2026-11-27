@@ -3,7 +3,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createRequire } from 'node:module';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AzureDevOpsClient, AzureDevOpsError } from './azure-devops.js';
+import {
+  AzureDevOpsClient,
+  AzureDevOpsError,
+  type AzureTaskDraft
+} from './azure-devops.js';
 import {
   CopilotError,
   generateTaskSuggestions,
@@ -97,6 +101,49 @@ function requireText(value: unknown, label: string): string {
     throw new HttpError(`${label} wajib diisi.`, 400);
   }
   return value.trim();
+}
+
+function requireTaskDraft(value: unknown): AzureTaskDraft {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new HttpError('Detail task tidak valid.', 400);
+  }
+  const task = value as Record<string, unknown>;
+  if (typeof task.title !== 'string'
+    || task.title.trim() === ''
+    || task.title.length > 200
+    || typeof task.description !== 'string'
+    || task.description.trim() === ''
+    || task.description.length > 10_000
+    || (task.estimate !== null
+      && (typeof task.estimate !== 'number'
+        || !Number.isFinite(task.estimate)
+        || task.estimate < 0))) {
+    throw new HttpError('Judul, deskripsi, atau estimasi task tidak valid.', 400);
+  }
+  return {
+    title: task.title.trim(),
+    description: task.description.trim(),
+    estimate: task.estimate
+  };
+}
+
+function requireLocalOrigin(request: IncomingMessage): void {
+  const origin = request.headers.origin;
+  const requestHost = request.headers.host;
+  if (!origin || !requestHost) {
+    throw new HttpError('Request pembuatan task harus berasal dari aplikasi lokal.', 403);
+  }
+  try {
+    const parsedOrigin = new URL(origin);
+    if (parsedOrigin.protocol !== 'http:'
+      || parsedOrigin.hostname !== host
+      || parsedOrigin.origin !== `http://${requestHost}`) {
+      throw new HttpError('Origin request tidak diizinkan.', 403);
+    }
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError('Origin request tidak valid.', 403);
+  }
 }
 
 function requireOrganization(value: unknown): string {
@@ -314,7 +361,8 @@ async function handleApi(
     '/api/story-options': 'GET',
     '/api/story': 'GET',
     '/api/stories': 'POST',
-    '/api/generate-tasks': 'POST'
+    '/api/generate-tasks': 'POST',
+    '/api/tasks': 'POST'
   };
   const expectedMethod = dataRoutes[requestUrl.pathname];
   if (!expectedMethod) {
@@ -326,6 +374,9 @@ async function handleApi(
     return true;
   }
 
+  if (request.method === 'POST' && requestUrl.pathname === '/api/tasks') {
+    requireLocalOrigin(request);
+  }
   const body = request.method === 'POST' ? await readJsonBody(request) : undefined;
   const client = await activeClient();
   if (request.method === 'GET' && requestUrl.pathname === '/api/projects') {
@@ -395,6 +446,18 @@ async function handleApi(
     const stories = await client.getStories(project, ids);
     const githubPat = await copilotPatForGeneration();
     sendJson(response, 200, await generateTaskSuggestions(stories, options, githubPat));
+    return true;
+  }
+
+  if (request.method === 'POST' && requestUrl.pathname === '/api/tasks') {
+    const project = requireText(body?.project, 'Project');
+    const storyId = body?.storyId;
+    if (typeof storyId !== 'number' || !Number.isSafeInteger(storyId) || storyId < 1) {
+      throw new HttpError('ID User Story harus berupa bilangan bulat positif.', 400);
+    }
+    const task = requireTaskDraft(body?.task);
+    const created = await client.createTask(project, storyId, task);
+    sendJson(response, created.created ? 201 : 200, created);
     return true;
   }
 

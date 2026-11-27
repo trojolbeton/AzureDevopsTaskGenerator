@@ -16,7 +16,7 @@ Pengguna dapat:
 - Melihat detail story dan child task yang sudah ada dalam accordion.
 - Meminta Copilot menyusun usulan task sesuai bahasa, peran, jumlah task, dan anggaran jam yang dipilih.
 - Melihat ringkasan jumlah task dan estimasi jam secara total maupun per story, serta membuka/menutup detail tiap task.
-- Meninjau usulan; pembuatan work item di Azure DevOps belum tersedia.
+- Meninjau usulan dan mem-post tiap task sebagai child dari User Story terkait di Azure DevOps.
 
 ## 3. Cakupan MVP
 
@@ -33,6 +33,7 @@ Pengguna dapat:
   - Jumlah task dan jam per task yang sama untuk setiap story.
   - Total jam sprint dan maksimum task per story, dengan pembagian berdasarkan Story Points.
 - Preview task dalam accordion, pemisah antar-task, ringkasan jumlah task dan estimasi jam total/per story, serta indikator progress saat Copilot bekerja.
+- Tombol post pada tiap task, status proses, pencegahan duplikasi berdasarkan judul child task, dan status berhasil yang dinonaktifkan.
 - Validasi struktur dan jumlah task hasil Copilot serta satu percobaan perbaikan bila respons tidak sesuai.
 - Tampilan dan pengujian UI dengan data simulasi; pengujian otomatis Azure DevOps/Copilot menggunakan mock.
 
@@ -55,7 +56,7 @@ Pengguna dapat:
 6. Pengguna menekan **Buat usulan task dengan Copilot**. Indikator progress tampil selama permintaan berjalan.
 7. Aplikasi mengirim konteks story dan rencana task ke Copilot SDK. Hasil divalidasi; jika format atau jumlah task tidak sesuai, aplikasi meminta perbaikan satu kali.
 8. Aplikasi menampilkan usulan dengan ringkasan total dan per story. Detail setiap story dan task dapat dibuka atau ditutup.
-9. Pengguna meninjau usulan. Pada versi saat ini, aplikasi tidak mengedit usulan dan tidak membuat work item di Azure DevOps.
+9. Pengguna meninjau usulan dan menekan **Post ke Azure** pada task yang ingin dibuat. Task dibuat sebagai child dari User Story terkait dan memakai Iteration Path User Story tersebut; tombol menampilkan status dan nonaktif setelah berhasil atau jika task berjudul sama sudah ada.
 
 ## 5. Rekomendasi teknologi
 
@@ -82,10 +83,10 @@ Node.js/TypeScript direkomendasikan karena tersedia Copilot SDK resmi untuk Node
 
 ### Azure DevOps
 
-- Versi saat ini hanya membaca work item melalui Azure DevOps REST API; pembuatan work item belum diimplementasikan.
+- Aplikasi membaca dan membuat Task melalui Azure DevOps REST API. Task hanya dibuat setelah pengguna menekan tombol **Post ke Azure** pada task yang ditinjau.
 - Untuk MVP pribadi, PAT dapat digunakan jika diizinkan oleh organisasi.
 - PAT disimpan di Windows Credential Manager, bukan di source code, file konfigurasi yang di-commit, atau browser.
-- Untuk fitur baca saat ini, gunakan izin minimum yang dibutuhkan untuk membaca project, team, sprint, dan work item. Izin tulis baru diperlukan jika create-task dikembangkan.
+- PAT harus memiliki izin baca dan izin work item write (`vso.work_write`) yang diperlukan untuk membuat Task.
 - Koneksi diuji saat PAT diberikan dan error ditampilkan dengan pesan yang jelas.
 
 ## 7. Format usulan task
@@ -117,17 +118,20 @@ Aturan analisis:
 - Tandai informasi yang kurang sebagai asumsi atau pertanyaan.
 - Jangan membuat task langsung dari hasil AI; tampilkan preview lebih dulu.
 
-## 8. Pembuatan work item Azure Boards (belum diimplementasikan)
+## 8. Pembuatan work item Azure Boards
 
-- Kebutuhan fase lanjutan: tipe work item yang dibuat adalah `Task`.
+- Tipe work item yang dibuat adalah `Task`.
 - Hubungkan Task sebagai child dari User Story menggunakan relasi parent/child Azure DevOps.
-- Isi `Iteration Path` dengan sprint pilihan pengguna.
+- Isi `Area Path` dan `Iteration Path` dari User Story yang dituju.
 - Jangan mengubah `Iteration Path` pada User Story.
-- Isi judul dan deskripsi dari usulan yang disetujui.
-- Estimasi dan field tambahan hanya diisi jika field tersebut tersedia dan sudah disepakati tim.
-- Sebelum pembuatan tersedia, pengguna harus dapat meninjau, mengedit, dan memilih usulan; baru kemudian aplikasi meminta konfirmasi.
-- Setelah pembuatan tersedia, periksa child tasks yang ada, tangani duplikasi, dan tampilkan hasil per work item.
-- Saat ini aplikasi hanya membaca Azure DevOps. Endpoint `POST` yang ada untuk query WIQL atau generasi usulan, bukan untuk membuat task.
+- Isi `Assigned To` dengan identitas Azure DevOps pemilik PAT yang tersimpan.
+- Isi judul, deskripsi, dan estimasi (jika tersedia) dari usulan.
+- Server memverifikasi bahwa parent yang dikirim memang User Story dan mengambil Area Path serta Iteration Path-nya dari Azure DevOps.
+- Jika Area Path atau identitas akun pemilik PAT tidak dapat dipastikan, pembuatan dibatalkan agar Azure DevOps tidak menggunakan nilai default yang salah.
+- Deskripsi di-escape sebelum dikirim sebagai HTML; route pembuatan memverifikasi origin lokal.
+- Sebelum membuat, periksa child task pada story tersebut. Judul yang sama (tanpa membedakan kapitalisasi/spasi tepi) mengembalikan task yang sudah ada, bukan membuat duplikat.
+- Setiap task memiliki tombol **Post ke Azure**. Saat request berlangsung, tombol menampilkan animasi dan nonaktif sementara; setelah berhasil atau task yang sama sudah ada, tombol tetap nonaktif. Jika gagal, error ditampilkan dan tombol dapat dicoba kembali.
+- Endpoint `POST /api/tasks` hanya dipanggil dari origin aplikasi lokal.
 
 ## 9. Keamanan dan penanganan data
 
@@ -135,7 +139,7 @@ Aturan analisis:
 - Jangan memasukkan token ke source code, URL, log, atau pesan error.
 - Kredensial disimpan di Windows Credential Manager. Data runtime Copilot dijalankan di direktori sementara aplikasi dan dibersihkan setelah operasi; hasil usulan hanya berada di UI selama halaman aktif.
 - Berikan pesan yang jelas jika akses ditolak, ID tidak ditemukan, sprint tidak valid, atau Copilot gagal merespons.
-- Jika create-task dikembangkan, minta konfirmasi sebelum membuat task dan jangan mengubah Azure DevOps sebelum pengguna menyetujuinya.
+- Pembuatan task mengubah Azure DevOps, sehingga tombol post hanya digunakan setelah pengguna meninjau task terkait.
 - Pastikan penggunaan Copilot sesuai aturan organisasi terkait pengiriman data story ke GitHub Copilot.
 
 ## 10. Kriteria penerimaan
@@ -147,16 +151,16 @@ Aturan analisis:
 - Pengguna dapat memilih bahasa, peran, dan aturan jumlah task/jam; aturan divalidasi.
 - Hasil Copilot diperiksa terhadap story terpilih dan jumlah task yang direncanakan; format salah memicu satu percobaan perbaikan.
 - UI menampilkan accordion story/task, pemisah task, ringkasan jumlah dan jam total/per story, serta progress animasi.
+- Pengguna dapat mem-post task satu per satu sebagai child dari User Story yang benar; Area Path dan Iteration Path task mengikuti story, sementara Assigned To memakai akun Azure DevOps pemilik PAT.
+- Task dengan judul yang sama pada story yang sama tidak dibuat ulang; tombol menampilkan status berhasil/duplikat, dan gagal dapat dicoba kembali.
 - UI dan perhitungan diuji menggunakan data simulasi; koneksi Azure DevOps live masih perlu divalidasi pada organisasi target.
 - Kredensial tidak tersimpan di source code atau log.
 
 ### Belum diimplementasikan
 
 - Usulan dapat diedit dan dipilih satu per satu.
-- Pembuatan Task sampai pengguna menyetujui.
-- Task terhubung ke User Story yang benar dan menggunakan sprint pilihan tanpa mengubah story.
-- Peringatan kemungkinan duplikasi.
-- Hasil per task berisi status dan tautan Azure Boards.
+- Tautan work item langsung pada hasil post.
+- Validasi end-to-end live di organisasi Azure DevOps target.
 
 ## 11. Tahapan pengembangan
 
@@ -164,9 +168,9 @@ Aturan analisis:
 2. [x] Implementasikan autentikasi Copilot dan pengambilan daftar project/team/sprint Azure DevOps.
 3. [x] Implementasikan pemilihan User Story, pembacaan detail, Story Points, dan child task.
 4. [x] Implementasikan analisis Copilot, opsi bahasa/peran/alokasi, validasi, serta progress dan ringkasan UI.
-5. [ ] Tambahkan edit/pemilihan task dan alur persetujuan.
-6. [ ] Implementasikan pembuatan task dan relasi parent/child di Azure DevOps.
-7. [ ] Tambahkan pemeriksaan duplikasi, penanganan hasil per task, dan tautan work item.
+5. [ ] Tambahkan edit/pemilihan task sebelum posting.
+6. [x] Implementasikan pembuatan task dan relasi parent/child di Azure DevOps.
+7. [x] Tambahkan pemeriksaan duplikasi dan status hasil per task.
 8. [ ] Validasi end-to-end pada project aman di organisasi target.
 
 ## 12. Referensi

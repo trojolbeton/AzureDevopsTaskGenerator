@@ -413,6 +413,52 @@ function summarizeTasks(tasks) {
   };
 }
 
+async function postTaskToAzure(storyId, task, button, status) {
+  const idleLabel = button.textContent;
+  button.disabled = true;
+  button.classList.add('is-posting');
+  button.textContent = 'Mengirim...';
+  showMessage(status, '');
+  status.hidden = true;
+
+  try {
+    const result = await request('/api/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        project: projectSelect.value,
+        storyId,
+        task
+      })
+    });
+    button.textContent = result.created
+      ? `Terkirim (#${result.id})`
+      : `Sudah ada (#${result.id})`;
+    button.dataset.workItemId = String(result.id);
+    const story = loadedStories.find((item) => item.id === storyId);
+    if (story && !story.childTasks.some((child) =>
+      child.type.toLowerCase() === 'task'
+      && child.title.trim().toLowerCase() === task.title.trim().toLowerCase()
+    )) {
+      story.childTasks.push({ id: result.id, title: task.title, type: 'Task' });
+    }
+    showMessage(
+      status,
+      result.created
+        ? `Task berhasil dibuat di User Story ${storyId}.`
+        : `Task dengan judul yang sama sudah ada di User Story ${storyId}.`
+    );
+    button.disabled = true;
+  } catch (error) {
+    button.textContent = idleLabel;
+    showMessage(status, error.message, true);
+    button.disabled = false;
+  } finally {
+    button.classList.remove('is-posting');
+    status.hidden = false;
+  }
+}
+
 function renderTaskSuggestions(suggestions) {
   const container = document.querySelector('#task-suggestions');
   container.replaceChildren();
@@ -462,7 +508,32 @@ function renderTaskSuggestions(suggestions) {
         task.relatedAcceptanceCriteria, 'Tidak ditentukan.');
       addSuggestionList(taskDetails, 'Asumsi atau pertanyaan',
         task.assumptions, 'Tidak ada.');
-      article.append(taskDetails);
+      const taskRow = document.createElement('div');
+      taskRow.className = 'task-row';
+      const postButton = document.createElement('button');
+      postButton.type = 'button';
+      postButton.className = 'task-post-button';
+      const existingTask = story?.childTasks.find((child) =>
+        child.type.toLowerCase() === 'task'
+        && child.title.trim().toLowerCase() === task.title.trim().toLowerCase()
+      );
+      postButton.disabled = Boolean(existingTask);
+      postButton.textContent = existingTask
+        ? `Sudah ada (#${existingTask.id})`
+        : 'Post ke Azure';
+      const postStatus = document.createElement('p');
+      postStatus.className = 'task-post-status';
+      postStatus.setAttribute('role', 'status');
+      postStatus.setAttribute('aria-live', 'polite');
+      postStatus.hidden = true;
+      if (existingTask) {
+        showMessage(postStatus, `Task dengan judul yang sama sudah ada di User Story ${suggestion.storyId}.`);
+        postStatus.hidden = false;
+      }
+      postButton.addEventListener('click', () =>
+        postTaskToAzure(suggestion.storyId, task, postButton, postStatus));
+      taskRow.append(taskDetails, postButton, postStatus);
+      article.append(taskRow);
     }
     container.append(article);
   }

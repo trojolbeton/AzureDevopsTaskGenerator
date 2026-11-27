@@ -310,6 +310,51 @@
         font-weight: 600;
       }
 
+      .task-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        gap: 8px 16px;
+      }
+
+      button.task-post-button {
+        min-height: 36px;
+        margin: 0;
+        white-space: nowrap;
+      }
+
+      button.task-post-button.is-posting::before {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        margin-right: 8px;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        content: "";
+        vertical-align: -3px;
+        animation: task-post-spin 0.8s linear infinite;
+      }
+
+      .task-post-status {
+        grid-column: 1 / -1;
+        margin: 0;
+      }
+
+      .task-post-status.error {
+        color: #a4262c;
+      }
+
+      @keyframes task-post-spin {
+        to { transform: rotate(360deg); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        button.task-post-button.is-posting::before {
+          animation: none;
+        }
+      }
+
       code {
         padding: 2px 5px;
         border-radius: 4px;

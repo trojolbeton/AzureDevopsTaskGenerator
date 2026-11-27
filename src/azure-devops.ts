@@ -50,6 +50,7 @@ export interface StoryDetails {
   description: string;
   acceptanceCriteria: string;
   tags: string;
+  areaPath: string;
   iterationPath: string;
   storyPoints: number | null;
   childTasks: Array<{ id: number; title: string; type: string }>;
@@ -60,6 +61,31 @@ export interface StoryOption {
   title: string;
 }
 
+export interface AzureTaskDraft {
+  title: string;
+  description: string;
+  estimate: number | null;
+}
+
+export interface CreatedAzureTask {
+  id: number;
+  url: string;
+  created: boolean;
+}
+
+interface WorkItemCreateResponse {
+  id: number;
+  url?: string;
+}
+
+interface ConnectionData {
+  authenticatedUser?: {
+    id?: string;
+    providerDisplayName?: string;
+    customDisplayName?: string;
+  };
+}
+
 const apiVersion = '7.1';
 const storyFields = [
   'System.Id',
@@ -68,6 +94,7 @@ const storyFields = [
   'System.Description',
   'Microsoft.VSTS.Common.AcceptanceCriteria',
   'System.Tags',
+  'System.AreaPath',
   'System.IterationPath',
   'Microsoft.VSTS.Scheduling.StoryPoints'
 ];
@@ -192,6 +219,7 @@ export class AzureDevOpsClient {
       description: String(item.fields['System.Description'] ?? ''),
       acceptanceCriteria: String(item.fields['Microsoft.VSTS.Common.AcceptanceCriteria'] ?? ''),
       tags: String(item.fields['System.Tags'] ?? ''),
+      areaPath: String(item.fields['System.AreaPath'] ?? ''),
       iterationPath: String(item.fields['System.IterationPath'] ?? ''),
       storyPoints: this.getStoryPoints(item),
       childTasks: this.getChildIds(item)
@@ -206,6 +234,96 @@ export class AzureDevOpsClient {
           type: String(child.fields['System.WorkItemType'] ?? '')
         }))
     }));
+  }
+
+  async createTask(
+    project: string,
+    storyId: number,
+    task: AzureTaskDraft
+  ): Promise<CreatedAzureTask> {
+    const story = await this.getStory(project, storyId);
+    const existing = story.childTasks.find((child) =>
+      child.type.toLowerCase() === 'task'
+      && child.title.trim().toLowerCase() === task.title.trim().toLowerCase()
+    );
+    if (existing) {
+      return {
+        id: existing.id,
+        url: `${this.baseUrl}/_apis/wit/workItems/${existing.id}`,
+        created: false
+      };
+    }
+    if (!story.areaPath) {
+      throw new AzureDevOpsError('User Story tidak memiliki Area Path untuk task.', 400);
+    }
+    if (!story.iterationPath) {
+      throw new AzureDevOpsError('User Story tidak memiliki Iteration Path untuk task.', 400);
+    }
+
+    const assignedTo = await this.getAuthenticatedUser();
+
+    const description = `<p>${this.escapeHtml(task.description).replace(/\r?\n/g, '<br>')}</p>`;
+    const operations: Array<{ op: 'add'; path: string; value: unknown }> = [
+      { op: 'add', path: '/fields/System.Title', value: task.title.trim() },
+      { op: 'add', path: '/fields/System.Description', value: description },
+      { op: 'add', path: '/fields/System.AreaPath', value: story.areaPath },
+      { op: 'add', path: '/fields/System.IterationPath', value: story.iterationPath },
+      { op: 'add', path: '/fields/System.AssignedTo', value: assignedTo },
+      {
+        op: 'add',
+        path: '/relations/-',
+        value: {
+          rel: 'System.LinkTypes.Hierarchy-Reverse',
+          url: `${this.baseUrl}/_apis/wit/workItems/${story.id}`
+        }
+      }
+    ];
+    if (task.estimate !== null) {
+      operations.push({
+        op: 'add',
+        path: '/fields/Microsoft.VSTS.Scheduling.OriginalEstimate',
+        value: task.estimate
+      });
+    }
+
+    const created = await this.postJsonPatch<WorkItemCreateResponse>(
+      `/${encodeURIComponent(project)}/_apis/wit/workitems/$Task`,
+      operations
+    );
+    if (!Number.isSafeInteger(created.id) || created.id < 1) {
+      throw new AzureDevOpsError('Azure DevOps tidak mengembalikan ID task yang valid.', 502);
+    }
+    return {
+      id: created.id,
+      url: typeof created.url === 'string'
+        ? created.url
+        : `${this.baseUrl}/_apis/wit/workItems/${created.id}`,
+      created: true
+    };
+  }
+
+  private async getAuthenticatedUser(): Promise<{ displayName: string; url: string }> {
+    const result = await this.get<ConnectionData>(
+      '/_apis/connectionData?connectOptions=1&lastChangeId=-1&lastChangeId64=-1'
+    );
+    const user = result.authenticatedUser;
+    const displayName = user?.customDisplayName?.trim() || user?.providerDisplayName?.trim();
+    if (!user?.id
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id)
+      || !displayName) {
+      throw new AzureDevOpsError(
+        'Identitas akun Azure DevOps pemilik PAT tidak dapat dipastikan. Task tidak dibuat.',
+        502
+      );
+    }
+    const identityBaseUrl = this.baseUrl.replace(
+      'https://dev.azure.com/',
+      'https://vssps.dev.azure.com/'
+    );
+    return {
+      displayName,
+      url: `${identityBaseUrl}/_apis/Identities/${user.id}`
+    };
   }
 
   private getStoryPoints(item: WorkItem): number | null {
@@ -225,7 +343,16 @@ export class AzureDevOpsClient {
     return this.request<T>(path, 'POST', body);
   }
 
-  private async request<T>(path: string, method: 'GET' | 'POST', body?: unknown): Promise<T> {
+  private async postJsonPatch<T>(path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, 'POST', body, 'application/json-patch+json');
+  }
+
+  private async request<T>(
+    path: string,
+    method: 'GET' | 'POST',
+    body?: unknown,
+    contentType = 'application/json'
+  ): Promise<T> {
     const separator = path.includes('?') ? '&' : '?';
     const url = `${this.baseUrl}${path}${separator}api-version=${apiVersion}`;
     let response: Response;
@@ -235,7 +362,7 @@ export class AzureDevOpsClient {
         headers: {
           Authorization: this.authorization,
           Accept: 'application/json',
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
+          ...(body === undefined ? {} : { 'Content-Type': contentType })
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(15_000)
@@ -249,7 +376,7 @@ export class AzureDevOpsClient {
 
     if (response.status === 401 || response.status === 403) {
       throw new AzureDevOpsError(
-        'Akses Azure DevOps ditolak. Periksa PAT dan izin baca project, team, serta work item.',
+        'Akses Azure DevOps ditolak. Periksa PAT dan izin yang diperlukan untuk membaca atau membuat work item.',
         response.status
       );
     }
@@ -337,5 +464,15 @@ export class AzureDevOpsClient {
 
   private escapeWiqlLiteral(value: string): string {
     return value.replace(/'/g, "''");
+  }
+
+  private escapeHtml(value: string): string {
+    return value.replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[character] ?? character);
   }
 }
