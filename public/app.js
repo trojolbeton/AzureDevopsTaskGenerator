@@ -7,6 +7,7 @@ const copilotConnectionForm = document.querySelector('#copilot-connection-form')
 const githubPatInput = document.querySelector('#github-pat');
 const saveCopilotPatButton = document.querySelector('#save-copilot-pat-button');
 const forgetCopilotPatButton = document.querySelector('#forget-copilot-pat-button');
+const configTabs = [...document.querySelectorAll('[role="tab"]')];
 const projectSelect = document.querySelector('#project');
 const teamSelect = document.querySelector('#team');
 const teamPicker = document.querySelector('#team-picker');
@@ -24,15 +25,41 @@ const generationForm = document.querySelector('#generation-form');
 const taskMode = document.querySelector('#task-mode');
 const perStoryOptions = document.querySelector('#per-story-options');
 const sprintOptions = document.querySelector('#sprint-options');
+const generationProgress = document.querySelector('#generation-progress');
 const storyPickerSummary = document.querySelector('#story-picker-summary');
 const storyOptions = document.querySelector('#story-options');
 let availableTeams = [];
 let availableIterations = [];
 let loadedStories = [];
+let generationVersion = 0;
 
 function showMessage(element, message, isError = false) {
   element.textContent = message;
   element.classList.toggle('error', isError);
+}
+
+function activateConfigTab(tab, moveFocus = false) {
+  for (const candidate of configTabs) {
+    const active = candidate === tab;
+    candidate.setAttribute('aria-selected', String(active));
+    candidate.tabIndex = active ? 0 : -1;
+    document.getElementById(candidate.getAttribute('aria-controls')).hidden = !active;
+  }
+  if (moveFocus) tab.focus();
+}
+
+for (const [index, tab] of configTabs.entries()) {
+  tab.addEventListener('click', () => activateConfigTab(tab));
+  tab.addEventListener('keydown', (event) => {
+    let nextIndex;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % configTabs.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + configTabs.length) % configTabs.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = configTabs.length - 1;
+    else return;
+    event.preventDefault();
+    activateConfigTab(configTabs[nextIndex], true);
+  });
 }
 
 async function request(path, options) {
@@ -228,7 +255,7 @@ function clearStoryOptions(summary, message = '') {
   storyButton.disabled = true;
   generateButton.disabled = true;
   document.querySelector('#story-details').replaceChildren();
-  document.querySelector('#task-suggestions').replaceChildren();
+  clearGenerationResults();
   showMessage(document.querySelector('#story-message'), '');
   showMessage(document.querySelector('#story-options-message'), message);
   showMessage(document.querySelector('#generation-message'), '');
@@ -248,7 +275,7 @@ function updateStorySelection() {
   storyButton.disabled = selectedIds.length === 0;
   generateButton.disabled = true;
   document.querySelector('#story-details').replaceChildren();
-  document.querySelector('#task-suggestions').replaceChildren();
+  clearGenerationResults();
   showMessage(document.querySelector('#generation-message'), '');
 }
 
@@ -313,16 +340,16 @@ function renderStories(stories) {
   const container = document.querySelector('#story-details');
   container.replaceChildren();
   for (const story of stories) {
-    const article = document.createElement('article');
-    article.className = 'story-field';
-    const heading = document.createElement('h3');
-    heading.textContent = `${story.id} — ${story.title}`;
-    article.append(heading);
-    addStoryField(article, 'Deskripsi', story.description);
-    addStoryField(article, 'Acceptance criteria', story.acceptanceCriteria);
-    addStoryField(article, 'Tags', story.tags);
-    addStoryField(article, 'Iteration path User Story', story.iterationPath);
-    addStoryField(article, 'Story Points', story.storyPoints == null ? 'Tidak tersedia' : String(story.storyPoints));
+    const details = document.createElement('details');
+    details.className = 'story-field story-detail';
+    const summary = document.createElement('summary');
+    summary.textContent = `${story.id} — ${story.title}`;
+    details.append(summary);
+    addStoryField(details, 'Deskripsi', story.description);
+    addStoryField(details, 'Acceptance criteria', story.acceptanceCriteria);
+    addStoryField(details, 'Tags', story.tags);
+    addStoryField(details, 'Iteration path User Story', story.iterationPath);
+    addStoryField(details, 'Story Points', story.storyPoints == null ? 'Tidak tersedia' : String(story.storyPoints));
 
     const taskHeading = document.createElement('h4');
     taskHeading.textContent = `Child tasks yang sudah ada (${story.childTasks.length})`;
@@ -337,8 +364,8 @@ function renderStories(stories) {
       item.textContent = 'Belum ada child task.';
       taskList.append(item);
     }
-    article.append(taskHeading, taskList);
-    container.append(article);
+    details.append(taskHeading, taskList);
+    container.append(details);
   }
 }
 
@@ -361,9 +388,42 @@ function addSuggestionList(container, headingText, values, emptyText) {
   container.append(list);
 }
 
+function clearGenerationResults() {
+  generationVersion++;
+  generationProgress.hidden = true;
+  document.querySelector('#task-suggestions').replaceChildren();
+  const summary = document.querySelector('#generation-summary');
+  summary.replaceChildren();
+  summary.hidden = true;
+}
+
+function summarizeTasks(tasks) {
+  let hours = 0;
+  let complete = true;
+  for (const task of tasks) {
+    if (typeof task.estimate !== 'number' || !Number.isFinite(task.estimate)) {
+      complete = false;
+    } else {
+      hours += task.estimate;
+    }
+  }
+  return {
+    count: tasks.length,
+    hours: complete ? `${hours} jam` : 'estimasi jam belum lengkap'
+  };
+}
+
 function renderTaskSuggestions(suggestions) {
   const container = document.querySelector('#task-suggestions');
   container.replaceChildren();
+  const total = summarizeTasks(suggestions.flatMap((suggestion) => suggestion.tasks));
+  const summary = document.querySelector('#generation-summary');
+  const totalTasks = document.createElement('p');
+  totalTasks.textContent = `Jumlah task: ${total.count}`;
+  const totalHours = document.createElement('p');
+  totalHours.textContent = `Total estimasi: ${total.hours}`;
+  summary.replaceChildren(totalTasks, totalHours);
+  summary.hidden = false;
   const storiesById = new Map(loadedStories.map((story) => [story.id, story]));
   for (const suggestion of suggestions) {
     const story = storiesById.get(suggestion.storyId);
@@ -371,28 +431,38 @@ function renderTaskSuggestions(suggestions) {
     article.className = 'suggestion-card';
     const heading = document.createElement('h3');
     heading.textContent = `${suggestion.storyId} — ${story?.title ?? 'User Story'}`;
-    article.append(heading);
+    const storyTotal = summarizeTasks(suggestion.tasks);
+    const storySummary = document.createElement('p');
+    storySummary.className = 'muted';
+    storySummary.textContent = `${storyTotal.count} task · ${storyTotal.hours}`;
+    article.append(heading, storySummary);
 
-    for (const task of suggestion.tasks) {
-      const taskHeading = document.createElement('h4');
+    for (const [index, task] of suggestion.tasks.entries()) {
+      if (index > 0) {
+        article.append(document.createElement('hr'));
+      }
+      const taskDetails = document.createElement('details');
+      taskDetails.className = 'task-detail';
+      const taskHeading = document.createElement('summary');
       taskHeading.textContent = task.title;
       const description = document.createElement('p');
       description.textContent = task.description;
-      article.append(taskHeading, description);
+      taskDetails.append(taskHeading, description);
       if (task.taskType !== null) {
         const type = document.createElement('p');
         type.textContent = `Jenis: ${task.taskType}`;
-        article.append(type);
+        taskDetails.append(type);
       }
       if (task.estimate !== null) {
         const estimate = document.createElement('p');
         estimate.textContent = `Estimasi: ${task.estimate} jam`;
-        article.append(estimate);
+        taskDetails.append(estimate);
       }
-      addSuggestionList(article, 'Acceptance criteria terkait',
+      addSuggestionList(taskDetails, 'Acceptance criteria terkait',
         task.relatedAcceptanceCriteria, 'Tidak ditentukan.');
-      addSuggestionList(article, 'Asumsi atau pertanyaan',
+      addSuggestionList(taskDetails, 'Asumsi atau pertanyaan',
         task.assumptions, 'Tidak ada.');
+      article.append(taskDetails);
     }
     container.append(article);
   }
@@ -499,6 +569,8 @@ storyButton.addEventListener('click', async () => {
   const message = document.querySelector('#story-message');
   const ids = getSelectedStoryIds();
   storyButton.disabled = true;
+  clearGenerationResults();
+  showMessage(document.querySelector('#generation-message'), '');
   showMessage(message, `Memuat detail ${ids.length} User Story...`);
   try {
     const stories = await request('/api/stories', {
@@ -534,7 +606,9 @@ generationForm.addEventListener('submit', async (event) => {
     return;
   }
   generateButton.disabled = true;
-  document.querySelector('#task-suggestions').replaceChildren();
+  clearGenerationResults();
+  const currentGeneration = generationVersion;
+  generationProgress.hidden = false;
   showMessage(message, 'Copilot sedang menganalisis User Story...');
   try {
     const options = {
@@ -556,12 +630,20 @@ generationForm.addEventListener('submit', async (event) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ project: projectSelect.value, ids, options })
     });
+    if (currentGeneration !== generationVersion) {
+      return;
+    }
     renderTaskSuggestions(suggestions);
     showMessage(message, 'Usulan task berhasil dibuat. Tinjau sebelum digunakan; belum ada task yang dibuat di Azure DevOps.');
   } catch (error) {
-    showMessage(message, error.message, true);
+    if (currentGeneration === generationVersion) {
+      showMessage(message, error.message, true);
+    }
   } finally {
-    generateButton.disabled = loadedStories.length === 0;
+    if (currentGeneration === generationVersion) {
+      generationProgress.hidden = true;
+      generateButton.disabled = loadedStories.length === 0;
+    }
   }
 });
 

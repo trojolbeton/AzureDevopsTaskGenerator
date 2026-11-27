@@ -100,6 +100,32 @@
         color: #172b4d;
       }
 
+      .config-tabs {
+        display: flex;
+        gap: 8px;
+        margin: 0 0 20px;
+        border-bottom: 1px solid #dce4ef;
+      }
+
+      button.config-tab {
+        margin: 0 0 -1px;
+        border-color: transparent;
+        border-bottom-color: #dce4ef;
+        border-radius: 6px 6px 0 0;
+        background: #fff;
+        color: #526581;
+      }
+
+      button.config-tab[aria-selected="true"] {
+        border-color: #0759a5;
+        border-bottom-color: #fff;
+        color: #0759a5;
+      }
+
+      .config-panel[hidden] {
+        display: none;
+      }
+
       .field-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -120,9 +146,46 @@
         color: #a4262c;
       }
 
+      .generation-progress {
+        margin-top: 12px;
+      }
+
+      .generation-progress-track {
+        height: 8px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #e6ebf2;
+      }
+
+      .generation-progress-bar {
+        width: 35%;
+        height: 100%;
+        border-radius: inherit;
+        background: #0759a5;
+        animation: generation-progress 1.4s ease-in-out infinite;
+      }
+
+      @keyframes generation-progress {
+        from { transform: translateX(-110%); }
+        to { transform: translateX(310%); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .generation-progress-bar {
+          width: 100%;
+          animation: none;
+        }
+      }
+
       .story-field {
         padding-top: 12px;
         border-top: 1px solid #e6ebf2;
+      }
+
+      .story-detail summary {
+        padding-bottom: 12px;
+        cursor: pointer;
+        font-weight: 600;
       }
 
       .story-picker {
@@ -235,6 +298,18 @@
         border-radius: 8px;
       }
 
+      .suggestion-card hr {
+        margin: 24px 0;
+        border: 0;
+        border-top: 1px solid #dce4ef;
+      }
+
+      .task-detail summary {
+        padding: 6px 0;
+        cursor: pointer;
+        font-weight: 600;
+      }
+
       code {
         padding: 2px 5px;
         border-radius: 4px;
@@ -250,43 +325,57 @@
         Hubungkan Azure DevOps untuk memilih project dan sprint, lalu baca User Story beserta child task-nya.
       </p>
 
-      <section aria-labelledby="connection-heading">
-        <h2 id="connection-heading">Koneksi Azure DevOps</h2>
-        <p class="muted">
-          PAT hanya digunakan oleh server lokal dan disimpan di Windows Credential Manager.
-          Masukkan PAT sekali; setelah tersimpan, kolom boleh dikosongkan untuk menghubungkan kembali.
-        </p>
-        <form id="connection-form">
-          <label for="organization">Nama organisasi</label>
-          <input id="organization" name="organization" required autocomplete="organization"
-                 placeholder="contoh: fabrikam">
-          <label for="pat">Personal Access Token (PAT)</label>
-          <input id="pat" name="pat" type="password" autocomplete="off"
-                 placeholder="Kosongkan jika PAT sudah tersimpan">
-          <button id="connect-button" type="submit">Hubungkan dan uji akses</button>
-          <button id="forget-button" class="secondary" type="button" hidden>Hapus koneksi dan PAT tersimpan</button>
-          <p id="connection-message" class="message" role="status" aria-live="polite"></p>
-        </form>
-      </section>
-
-      <section aria-labelledby="copilot-connection-heading">
-        <h2 id="copilot-connection-heading">Autentikasi GitHub Copilot</h2>
-        <p class="muted">
-          Opsional. Simpan GitHub fine-grained PAT (diawali <code>github_pat_</code>) untuk autentikasi Copilot.
-          Token ini berbeda dari PAT Azure DevOps dan disimpan terpisah di Windows Credential Manager.
-          Jika tidak disimpan, aplikasi menggunakan login Copilot CLI.
-          Uji koneksi memeriksa autentikasi dan ketersediaan model, tanpa mengirim User Story atau membuat permintaan analisis.
-        </p>
-        <form id="copilot-connection-form">
-          <label for="github-pat">GitHub fine-grained PAT</label>
-          <input id="github-pat" name="githubPat" type="password" autocomplete="off"
-                 placeholder="github_pat_..." spellcheck="false">
-          <button id="save-copilot-pat-button" type="submit">Uji koneksi &amp; simpan GitHub PAT</button>
-          <button id="forget-copilot-pat-button" class="secondary" type="button" hidden>
-            Hapus GitHub PAT dan gunakan login Copilot CLI
+      <section aria-labelledby="configuration-heading">
+        <h2 id="configuration-heading">Konfigurasi</h2>
+        <div class="config-tabs" role="tablist" aria-label="Pengaturan koneksi">
+          <button id="azure-tab" class="config-tab" type="button" role="tab"
+                  aria-selected="true" aria-controls="azure-panel" tabindex="0">
+            Azure DevOps
           </button>
-          <p id="copilot-connection-message" class="message" role="status" aria-live="polite"></p>
-        </form>
+          <button id="copilot-tab" class="config-tab" type="button" role="tab"
+                  aria-selected="false" aria-controls="copilot-panel" tabindex="-1">
+            GitHub Copilot
+          </button>
+        </div>
+        <div id="azure-panel" class="config-panel" role="tabpanel"
+             aria-labelledby="azure-tab">
+          <h3 id="connection-heading">Koneksi Azure DevOps</h3>
+          <p class="muted">
+            PAT hanya digunakan oleh server lokal dan disimpan di Windows Credential Manager.
+            Masukkan PAT sekali; setelah tersimpan, kolom boleh dikosongkan untuk menghubungkan kembali.
+          </p>
+          <form id="connection-form">
+            <label for="organization">Nama organisasi</label>
+            <input id="organization" name="organization" required autocomplete="organization"
+                   placeholder="contoh: fabrikam">
+            <label for="pat">Personal Access Token (PAT)</label>
+            <input id="pat" name="pat" type="password" autocomplete="off"
+                   placeholder="Kosongkan jika PAT sudah tersimpan">
+            <button id="connect-button" type="submit">Hubungkan dan uji akses</button>
+            <button id="forget-button" class="secondary" type="button" hidden>Hapus koneksi dan PAT tersimpan</button>
+            <p id="connection-message" class="message" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+        <div id="copilot-panel" class="config-panel" role="tabpanel"
+             aria-labelledby="copilot-tab" hidden>
+          <h3 id="copilot-connection-heading">Autentikasi GitHub Copilot</h3>
+          <p class="muted">
+            Opsional. Simpan GitHub fine-grained PAT (diawali <code>github_pat_</code>) untuk autentikasi Copilot.
+            Token ini berbeda dari PAT Azure DevOps dan disimpan terpisah di Windows Credential Manager.
+            Jika tidak disimpan, aplikasi menggunakan login Copilot CLI.
+            Uji koneksi memeriksa autentikasi dan ketersediaan model, tanpa mengirim User Story atau membuat permintaan analisis.
+          </p>
+          <form id="copilot-connection-form">
+            <label for="github-pat">GitHub fine-grained PAT</label>
+            <input id="github-pat" name="githubPat" type="password" autocomplete="off"
+                   placeholder="github_pat_..." spellcheck="false">
+            <button id="save-copilot-pat-button" type="submit">Uji koneksi &amp; simpan GitHub PAT</button>
+            <button id="forget-copilot-pat-button" class="secondary" type="button" hidden>
+              Hapus GitHub PAT dan gunakan login Copilot CLI
+            </button>
+            <p id="copilot-connection-message" class="message" role="status" aria-live="polite"></p>
+          </form>
+        </div>
       </section>
 
       <section aria-labelledby="selection-heading">
@@ -341,6 +430,10 @@
         <button id="story-button" type="button" disabled>Ambil detail User Story terpilih</button>
         <p id="story-message" class="message" role="status" aria-live="polite"></p>
         <div id="story-details"></div>
+      </section>
+
+      <section aria-labelledby="generation-heading">
+        <h2 id="generation-heading">Buat usulan task</h2>
         <p class="muted">
           Membuat usulan akan mengirim detail User Story terpilih dan judul child task yang sudah ada ke GitHub Copilot.
           Lanjutkan hanya jika kebijakan organisasi mengizinkannya. Belum ada perubahan yang dibuat di Azure DevOps.
@@ -393,6 +486,13 @@
           <p class="muted">Jam menggunakan bilangan bulat, minimal 1 jam per task. Pada mode sprint, Story Points kosong atau nol menggunakan bobot 1.</p>
           <button id="generate-button" type="submit" disabled>Buat usulan task dengan Copilot</button>
         </form>
+        <div id="generation-summary" hidden></div>
+        <div id="generation-progress" class="generation-progress" role="progressbar"
+             aria-label="Membuat usulan task" aria-valuetext="Sedang diproses" hidden>
+          <div class="generation-progress-track" aria-hidden="true">
+            <div class="generation-progress-bar"></div>
+          </div>
+        </div>
         <p id="generation-message" class="message" role="status" aria-live="polite"></p>
         <div id="task-suggestions"></div>
       </section>

@@ -2,7 +2,7 @@
 
 ## Ringkasan
 
-Estimasi pengerjaan MVP adalah **15 hari kerja (sekitar 3 minggu)** untuk satu developer yang dapat fokus mengerjakan aplikasi. Tambahkan **buffer 2 hari kerja** bila akses Azure DevOps, autentikasi Copilot, atau kebijakan organisasi perlu diselesaikan lebih dahulu.
+Estimasi awal pengerjaan MVP adalah **15 hari kerja (sekitar 3 minggu)** untuk satu developer yang dapat fokus mengerjakan aplikasi, ditambah **buffer 2 hari kerja** untuk risiko akses dan integrasi. Tabel berikut adalah rencana awal; checklist di bawah mencatat implementasi aktual per **27 November 2026**.
 
 Timeline ini dihitung relatif dari hari mulai (H1), bukan tanggal kalender tertentu. Estimasi dapat berubah setelah akses dan integrasi diuji.
 
@@ -13,29 +13,29 @@ Timeline ini dihitung relatif dari hari mulai (H1), bukan tanggal kalender terte
 - Pengguna memiliki akses ke project Azure DevOps dan Copilot CLI.
 - Organisasi mengizinkan penggunaan Copilot untuk menganalisis konten User Story.
 - MVP menggunakan aplikasi lokal berbasis TypeScript/Node.js.
-- Task hanya dibuat setelah pengguna meninjau dan mengonfirmasi usulan.
+- Pembuatan task Azure DevOps, pengeditan usulan, dan persetujuan pengguna merupakan pekerjaan lanjutan dan belum tersedia.
 
 ## Jadwal
 
-| Periode | Fokus | Pekerjaan utama | Hasil |
-|---|---|---|---|
-| H1 | Persiapan dan validasi akses | Konfirmasi alur kerja, cek akses Azure DevOps, uji login Copilot CLI dan SDK, sepakati field Task yang akan diisi | Risiko akses teridentifikasi; keputusan teknis dan field mapping awal |
-| H2-H3 | Kerangka aplikasi lokal | Buat struktur project, UI dasar, backend lokal, konfigurasi development, bind ke `127.0.0.1`, dan penanganan error dasar | Aplikasi dapat dijalankan secara lokal |
-| H4-H6 | Integrasi Azure DevOps untuk membaca data | Uji autentikasi, ambil project/team/sprint, cari User Story berdasarkan ID, baca acceptance criteria dan child tasks | Data story dan sprint tampil di aplikasi |
-| H7-H8 | Integrasi Copilot | Hubungkan Copilot SDK, susun instruksi analisis, minta output terstruktur, validasi hasil dan kondisi respons tidak valid | Usulan task dapat dibuat dari satu User Story |
-| H9-H10 | UI review dan pengeditan | Tampilkan detail story, usulan task, asumsi, duplikasi potensial; izinkan pengguna mengedit dan memilih task | Pengguna dapat meninjau dan mengubah usulan sebelum dibuat |
-| H11-H13 | Pembuatan task di Azure Boards | Buat Task sebagai child dari User Story, isi iteration path sprint pilihan, pertahankan sprint story, tangani duplikasi dan kegagalan per task | Task yang disetujui berhasil dibuat dan ditautkan |
-| H14-H15 | Pengujian, perbaikan, dan panduan penggunaan | Uji alur end-to-end dengan data aman, uji error dan koneksi, tinjau keamanan kredensial, tulis instruksi menjalankan aplikasi | MVP siap dicoba pengguna |
-| H16-H17 (buffer) | Buffer risiko | Waktu cadangan untuk masalah permission, autentikasi, field Azure DevOps khusus, atau revisi hasil uji pengguna | Risiko integrasi yang tidak terduga dapat ditangani |
+| Periode | Fokus | Pekerjaan utama | Hasil yang direncanakan | Status aktual |
+|---|---|---|---|---|
+| H1 | Persiapan dan validasi akses | Konfirmasi alur kerja, cek akses Azure DevOps, uji login Copilot CLI dan SDK | Risiko akses teridentifikasi; field mapping awal | Sebagian; koneksi organisasi target tetap perlu divalidasi |
+| H2-H3 | Kerangka aplikasi lokal | UI, backend, konfigurasi, bind ke `127.0.0.1`, penanganan error | Aplikasi dapat dijalankan lokal | Diimplementasikan |
+| H4-H6 | Integrasi Azure DevOps untuk membaca data | Ambil project/team/sprint, filter User Story, baca story dan child tasks | Data story dan sprint tampil | Diimplementasikan; API diuji dengan mock, live check perlu dikonfirmasi |
+| H7-H8 | Integrasi Copilot | SDK, output terstruktur, validasi, opsi bahasa/peran/alokasi | Usulan task sesuai story | Diimplementasikan; akun/kebijakan organisasi menentukan uji live |
+| H9-H10 | UI preview dan review | Konfigurasi bertab, accordion, ringkasan, progress, pemilihan opsi generasi | Usulan dapat ditinjau | Preview dan ringkasan diimplementasikan; edit/pilih task belum tersedia |
+| H11-H13 | Pembuatan task di Azure Boards | Task sebagai child, iteration path, duplikasi, kegagalan per task | Task yang disetujui berhasil dibuat | Belum dimulai |
+| H14-H15 | Pengujian dan panduan penggunaan | Unit/mock tests, validasi UI, pengujian live, panduan | MVP siap dicoba | Pengujian mock/UI tersedia; end-to-end live belum dikonfirmasi |
+| H16-H17 (buffer) | Buffer risiko | Permission, autentikasi, field Azure DevOps, revisi hasil uji | Risiko integrasi ditangani | Belum dimulai |
 
-## Checklist progres (per 26 November 2026)
+## Checklist progres (per 27 November 2026)
 
 ### H1 — Persiapan dan validasi akses
 
-- [ ] Konfirmasi alur kerja.
-- [ ] Cek akses Azure DevOps.
-- [ ] Uji login Copilot CLI dan SDK.
-- [ ] Sepakati field Task yang akan diisi.
+- [x] Konfirmasi alur kerja baca story dan buat usulan sebelum review.
+- [ ] Validasi akses live Azure DevOps dan kebijakan Copilot pada organisasi target.
+- [x] Uji startup runtime Copilot dan deteksi login CLI secara lokal.
+- [ ] Sepakati mapping field Azure Task untuk fase pembuatan work item.
 
 ### H2-H3 — Kerangka aplikasi lokal
 
@@ -46,6 +46,7 @@ Timeline ini dihitung relatif dari hari mulai (H1), bukan tanggal kalender terte
 - [x] Bind server ke `127.0.0.1`.
 - [x] Tambahkan penanganan error dasar.
 - [x] Build, type-check, dan smoke test aplikasi berhasil.
+- [x] Gabungkan koneksi Azure DevOps dan Copilot pada card Konfigurasi dengan tab.
 
 ### H4-H6 — Integrasi Azure DevOps untuk membaca data
 
@@ -55,22 +56,29 @@ Timeline ini dihitung relatif dari hari mulai (H1), bukan tanggal kalender terte
 - [x] Implementasikan pencarian User Story berdasarkan ID.
 - [x] Tampilkan User Story dalam dropdown multi-select, difilter berdasarkan Area Path team dan sprint terpilih.
 - [x] Baca judul, deskripsi, acceptance criteria, tags, iteration path, dan child tasks.
+- [x] Baca Story Points untuk pembagian jam mode sprint.
 - [x] Uji klien REST API dengan respons tiruan, termasuk penolakan PAT.
 
-Catatan: uji akses live masih menunggu organisasi dan PAT yang diizinkan.
+Catatan: API baca telah diimplementasikan; uji live pada organisasi target perlu dilakukan terpisah.
 
 ### H7-H8 — Integrasi Copilot
 
 - [x] Hubungkan Copilot SDK menggunakan login Copilot CLI atau GitHub fine-grained PAT tersimpan.
 - [x] Susun instruksi analisis serta format output terstruktur untuk task per story.
-- [x] Validasi hasil Copilot dan tampilkan error jika respons tidak valid.
+- [x] Validasi story ID, struktur, jumlah task, dan detail respons.
+- [x] Minta Copilot memperbaiki respons satu kali jika tidak valid.
+- [x] Tambahkan pilihan bahasa (Indonesia/Inggris) dan peran (FE/BE/full-stack/tester).
+- [x] Tambahkan mode jumlah task/jam per story dan mode total jam sprint berbobot Story Points.
 
-Catatan: SDK berjalan dalam mode tanpa tools dan tidak membuat perubahan Azure DevOps. Uji generate dengan akun Copilot sebenarnya masih perlu dilakukan.
+Catatan: SDK berjalan tanpa tools; Copilot hanya membuat usulan. Implementasi tidak membuat perubahan Azure DevOps.
 
-### H9-H10 — UI review dan pengeditan
+### H9-H10 — UI preview dan review
 
-- [ ] Tampilkan detail story, usulan task, asumsi, dan potensi duplikasi.
+- [x] Tampilkan detail story dan usulan task; detail story/task dapat di-expand dan di-collapse.
+- [x] Tambahkan garis pemisah antar-task dan ringkasan jumlah task/jam total serta per story.
+- [x] Tambahkan animasi progress ketika Copilot membuat usulan.
 - [ ] Izinkan pengguna mengedit dan memilih task.
+- [ ] Tampilkan deteksi duplikasi atau peringatan berdasarkan child task.
 
 ### H11-H13 — Pembuatan task di Azure Boards
 
@@ -79,12 +87,17 @@ Catatan: SDK berjalan dalam mode tanpa tools dan tidak membuat perubahan Azure D
 - [ ] Tangani duplikasi dan kegagalan per task.
 - [ ] Tampilkan hasil pembuatan task yang disetujui.
 
+Catatan: belum ada operasi REST API untuk membuat Task; aplikasi hanya membaca Azure DevOps dan mengirim request ke Copilot.
+
 ### H14-H15 — Pengujian dan panduan penggunaan
 
-- [ ] Uji alur end-to-end dengan data aman.
-- [ ] Uji error dan koneksi.
+- [x] Uji perhitungan, validasi Copilot, dan Azure client dengan respons tiruan.
+- [x] Smoke test UI untuk tab, accordion, ringkasan, progress, serta alur opsi memakai data simulasi.
+- [ ] Uji alur end-to-end dengan akun Copilot dan organisasi Azure DevOps target.
+- [ ] Validasi error dan koneksi live.
 - [ ] Tinjau keamanan kredensial.
-- [ ] Lengkapi panduan penggunaan setelah integrasi tersedia.
+- [x] Sediakan panduan menjalankan aplikasi dan alur fitur yang sudah tersedia.
+- [ ] Lengkapi panduan alur create-task setelah integrasi tersedia.
 
 ### H16-H17 — Buffer risiko
 
@@ -92,37 +105,35 @@ Catatan: SDK berjalan dalam mode tanpa tools dan tidak membuat perubahan Azure D
 
 ## Milestone dan kriteria selesai
 
-### Milestone 1 — Akses dan kerangka lokal siap (akhir H3)
+### Milestone 1 — Kerangka lokal siap (akhir H3)
 
-- Aplikasi dapat dijalankan di laptop.
-- Server hanya menerima koneksi lokal.
-- Akses Copilot dan Azure DevOps telah diuji atau hambatannya terdokumentasi.
+- [x] Aplikasi dapat dijalankan di laptop dan server hanya menerima koneksi lokal.
+- [ ] Akses live Azure DevOps dan kebijakan Copilot target dikonfirmasi.
 
 ### Milestone 2 — Story dan usulan task tersedia (akhir H8)
 
-- Aplikasi dapat mengambil User Story dan sprint.
-- Copilot menghasilkan usulan task dengan format yang dapat divalidasi.
-- Kegagalan akses, story tidak ditemukan, atau output AI tidak valid menghasilkan pesan yang jelas.
+- [x] Aplikasi membaca project, team, sprint, User Story, Story Points, dan child tasks.
+- [x] Copilot menghasilkan usulan terstruktur; input dan output divalidasi.
+- [x] Kegagalan output tidak valid dapat memicu satu percobaan perbaikan.
 
-### Milestone 3 — Review dan pembuatan task selesai (akhir H13)
+### Milestone 3 — Preview usulan tersedia (sebagian)
 
-- Pengguna dapat mengedit dan memilih usulan task.
-- Task dibuat hanya setelah konfirmasi pengguna.
-- Task terhubung ke User Story dan menggunakan sprint pilihan.
-- Sprint User Story tidak berubah.
+- [x] Pengguna dapat melihat usulan, ringkasan, dan detail task.
+- [ ] Pengguna dapat mengedit/memilih task dan mengonfirmasi pembuatan.
+- [ ] Task dibuat dan ditautkan; belum ada integrasi create-task.
 
-### Milestone 4 — MVP siap diuji (akhir H15)
+### Milestone 4 — MVP siap diuji (belum tercapai)
 
-- Alur utama lulus pengujian end-to-end.
-- Kredensial tidak disimpan di source code atau log.
-- Panduan menjalankan aplikasi dan konfigurasi awal tersedia.
-- Pengguna dapat melihat status dan tautan task yang berhasil dibuat.
+- [x] Build, unit/mock tests, dan UI smoke test tersedia.
+- [x] Kredensial tidak disimpan di source code.
+- [x] Panduan penggunaan untuk fitur tersedia saat ini.
+- [ ] End-to-end live dan create-task beserta tautan work item tersedia.
 
 ## Dependensi dan risiko
 
 | Risiko/dependensi | Dampak | Mitigasi |
 |---|---|---|
-| Pengguna belum memiliki izin Azure DevOps untuk membaca atau membuat work item | Integrasi tertunda | Uji akses pada H1 dan gunakan project aman untuk pengembangan |
+| Pengguna belum memiliki izin Azure DevOps untuk membaca atau membuat work item | Integrasi atau fase create-task tertunda | Validasi akses baca sekarang; validasi izin tulis sebelum fase create-task |
 | Kebijakan organisasi membatasi Copilot SDK atau penggunaan data story | Analisis AI tidak dapat digunakan | Konfirmasi kebijakan sebelum mengirim konten story ke Copilot |
 | Copilot SDK atau autentikasi lokal memerlukan konfigurasi tambahan | Jadwal integrasi AI bertambah | Buat uji koneksi minimal pada H1-H3 sebelum membangun alur lengkap |
 | Field atau process template Azure DevOps berbeda antar project | Pemetaan Task perlu penyesuaian | Validasi field wajib di project target sebelum H11 |
