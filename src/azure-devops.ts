@@ -51,6 +51,7 @@ export interface StoryDetails {
   acceptanceCriteria: string;
   tags: string;
   iterationPath: string;
+  storyPoints: number | null;
   childTasks: Array<{ id: number; title: string; type: string }>;
 }
 
@@ -67,7 +68,8 @@ const storyFields = [
   'System.Description',
   'Microsoft.VSTS.Common.AcceptanceCriteria',
   'System.Tags',
-  'System.IterationPath'
+  'System.IterationPath',
+  'Microsoft.VSTS.Scheduling.StoryPoints'
 ];
 const childTaskFields = ['System.Id', 'System.Title', 'System.WorkItemType'];
 
@@ -191,6 +193,7 @@ export class AzureDevOpsClient {
       acceptanceCriteria: String(item.fields['Microsoft.VSTS.Common.AcceptanceCriteria'] ?? ''),
       tags: String(item.fields['System.Tags'] ?? ''),
       iterationPath: String(item.fields['System.IterationPath'] ?? ''),
+      storyPoints: this.getStoryPoints(item),
       childTasks: this.getChildIds(item)
         .map((childId) => childrenById.get(childId))
         .filter((child): child is WorkItem =>
@@ -203,6 +206,15 @@ export class AzureDevOpsClient {
           type: String(child.fields['System.WorkItemType'] ?? '')
         }))
     }));
+  }
+
+  private getStoryPoints(item: WorkItem): number | null {
+    const points = item.fields['Microsoft.VSTS.Scheduling.StoryPoints'];
+    if (points === undefined || points === null) return null;
+    if (typeof points !== 'number' || !Number.isFinite(points) || points < 0) {
+      throw new AzureDevOpsError('Story Points pada User Story tidak valid.', 502);
+    }
+    return points;
   }
 
   private async get<T>(path: string): Promise<T> {

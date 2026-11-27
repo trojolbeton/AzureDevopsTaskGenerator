@@ -109,6 +109,7 @@ test('loads a story with its fields and only its child tasks', async () => {
           'System.WorkItemType': 'User Story',
           'System.Description': 'Description',
           'Microsoft.VSTS.Common.AcceptanceCriteria': 'Criteria',
+          'Microsoft.VSTS.Scheduling.StoryPoints': 5,
           'System.Tags': 'tag-a',
           'System.IterationPath': 'Project\\Sprint 1'
         },
@@ -130,6 +131,7 @@ test('loads a story with its fields and only its child tasks', async () => {
 
   assert.equal(story.title, 'Example story');
   assert.equal(story.acceptanceCriteria, 'Criteria');
+  assert.equal(story.storyPoints, 5);
   assert.deepEqual(story.childTasks, [{ id: 51, title: 'Do work', type: 'Task' }]);
   assert.equal(requests.length, 2);
   assert.equal(requests[0].searchParams.get('fields'), null);
@@ -176,6 +178,7 @@ test('loads multiple stories and associates their child tasks', async () => {
     .getStories('Project One', [42, 43]);
 
   assert.deepEqual(stories.map((story) => story.id), [42, 43]);
+  assert.deepEqual(stories.map((story) => story.storyPoints), [null, null]);
   assert.deepEqual(stories.map((story) => story.childTasks.map((task) => task.id)), [[51], [52]]);
   assert.equal(requests.length, 2);
   assert.equal(requests[0].searchParams.get('$expand'), 'relations');

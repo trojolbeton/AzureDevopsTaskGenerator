@@ -20,6 +20,10 @@ const iterationFilter = document.querySelector('#iteration-filter');
 const iterationOptions = document.querySelector('#iteration-options');
 const storyButton = document.querySelector('#story-button');
 const generateButton = document.querySelector('#generate-button');
+const generationForm = document.querySelector('#generation-form');
+const taskMode = document.querySelector('#task-mode');
+const perStoryOptions = document.querySelector('#per-story-options');
+const sprintOptions = document.querySelector('#sprint-options');
 const storyPickerSummary = document.querySelector('#story-picker-summary');
 const storyOptions = document.querySelector('#story-options');
 let availableTeams = [];
@@ -318,6 +322,7 @@ function renderStories(stories) {
     addStoryField(article, 'Acceptance criteria', story.acceptanceCriteria);
     addStoryField(article, 'Tags', story.tags);
     addStoryField(article, 'Iteration path User Story', story.iterationPath);
+    addStoryField(article, 'Story Points', story.storyPoints == null ? 'Tidak tersedia' : String(story.storyPoints));
 
     const taskHeading = document.createElement('h4');
     taskHeading.textContent = `Child tasks yang sudah ada (${story.childTasks.length})`;
@@ -381,7 +386,7 @@ function renderTaskSuggestions(suggestions) {
       }
       if (task.estimate !== null) {
         const estimate = document.createElement('p');
-        estimate.textContent = `Estimasi: ${task.estimate}`;
+        estimate.textContent = `Estimasi: ${task.estimate} jam`;
         article.append(estimate);
       }
       addSuggestionList(article, 'Acceptance criteria terkait',
@@ -513,19 +518,43 @@ storyButton.addEventListener('click', async () => {
   }
 });
 
-generateButton.addEventListener('click', async () => {
+taskMode.addEventListener('change', () => {
+  const sprint = taskMode.value === 'sprint';
+  perStoryOptions.hidden = sprint;
+  sprintOptions.hidden = !sprint;
+  for (const input of perStoryOptions.querySelectorAll('input')) input.disabled = sprint;
+  for (const input of sprintOptions.querySelectorAll('input')) input.disabled = !sprint;
+});
+
+generationForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
   const message = document.querySelector('#generation-message');
   const ids = loadedStories.map((story) => story.id);
   if (ids.length === 0) {
     return;
   }
   generateButton.disabled = true;
+  document.querySelector('#task-suggestions').replaceChildren();
   showMessage(message, 'Copilot sedang menganalisis User Story...');
   try {
+    const options = {
+      language: document.querySelector('#task-language').value,
+      role: document.querySelector('#task-role').value,
+      mode: taskMode.value,
+      ...(taskMode.value === 'per-story'
+        ? {
+            tasksPerStory: document.querySelector('#tasks-per-story').valueAsNumber,
+            hoursPerTask: document.querySelector('#hours-per-task').valueAsNumber
+          }
+        : {
+            totalHours: document.querySelector('#total-hours').valueAsNumber,
+            maxTasksPerStory: document.querySelector('#max-tasks-per-story').valueAsNumber
+          })
+    };
     const suggestions = await request('/api/generate-tasks', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: projectSelect.value, ids })
+      body: JSON.stringify({ project: projectSelect.value, ids, options })
     });
     renderTaskSuggestions(suggestions);
     showMessage(message, 'Usulan task berhasil dibuat. Tinjau sebelum digunakan; belum ada task yang dibuat di Azure DevOps.');

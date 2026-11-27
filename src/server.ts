@@ -10,6 +10,7 @@ import {
   isGitHubFineGrainedPat,
   testCopilotConnection
 } from './copilot.js';
+import { parseGenerationOptions, TaskPlanningError } from './task-planning.js';
 
 const require = createRequire(import.meta.url);
 const keytar = require('keytar') as typeof import('keytar');
@@ -390,9 +391,10 @@ async function handleApi(
       }
       return value;
     });
+    const options = parseGenerationOptions(body.options);
     const stories = await client.getStories(project, ids);
     const githubPat = await copilotPatForGeneration();
-    sendJson(response, 200, await generateTaskSuggestions(stories, githubPat));
+    sendJson(response, 200, await generateTaskSuggestions(stories, options, githubPat));
     return true;
   }
 
@@ -418,6 +420,10 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
     }
     if (error instanceof CopilotError) {
       sendJson(response, 502, { error: error.message });
+      return;
+    }
+    if (error instanceof TaskPlanningError) {
+      sendJson(response, 400, { error: error.message });
       return;
     }
     console.error('Request failed:', error);

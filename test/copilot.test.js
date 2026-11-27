@@ -7,6 +7,7 @@ import {
   isGitHubFineGrainedPat,
   parseTaskSuggestions
 } from '../dist/copilot.js';
+import { parseGenerationOptions, planTasks } from '../dist/task-planning.js';
 
 const story = {
   id: 42,
@@ -15,7 +16,16 @@ const story = {
   acceptanceCriteria: 'The feature works.',
   tags: '',
   iterationPath: 'Project\\Sprint 1',
+  storyPoints: 3,
   childTasks: []
+};
+
+const options = {
+  language: 'id',
+  role: 'frontend',
+  mode: 'per-story',
+  tasksPerStory: 1,
+  hoursPerTask: 4
 };
 
 function validResult(storyId = 42) {
@@ -119,11 +129,14 @@ test('asks Copilot once to correct an invalid story result', async (t) => {
     }
   }));
 
-  const result = await generateTaskSuggestions([story]);
+  const result = await generateTaskSuggestions([story], options);
 
   assert.equal(result[0].storyId, 42);
+  assert.equal(result[0].tasks[0].estimate, 4);
   assert.equal(requests.length, 2);
   assert.match(requests[0].prompt, /nilai id story sebagai storyId/);
+  assert.match(requests[0].prompt, /bahasa Indonesia/);
+  assert.match(requests[0].prompt, /developer frontend/);
   assert.match(requests[1].prompt, /ID story yang tidak dipilih/);
   assert.deepEqual(requests[1].responseSchema, requests[0].responseSchema);
   assert.equal(disconnected, true);
@@ -146,7 +159,94 @@ test('reports the validation error after one unsuccessful correction', async (t)
     }
   }));
 
-  await assert.rejects(generateTaskSuggestions([story]), /minimal satu task/);
+  await assert.rejects(generateTaskSuggestions([story], options), /minimal satu task/);
   assert.equal(attempts, 2);
   assert.equal(disconnected, true);
+});
+
+test('validates generation options and rejects fractional or missing hours', () => {
+  assert.deepEqual(parseGenerationOptions(options), options);
+  assert.throws(() => parseGenerationOptions({ ...options, role: '' }), /peran/);
+  assert.throws(() => parseGenerationOptions({ ...options, hoursPerTask: 1.5 }), /bilangan bulat/);
+  assert.throws(() => parseGenerationOptions({ ...options, mode: 'sprint' }), /Total jam sprint/);
+});
+
+test('plans sprint hours exactly with proportional task counts and missing points', () => {
+  const stories = [1, 2, 3, 5, null].map((storyPoints, index) => ({
+    ...story, id: index + 1, storyPoints
+  }));
+  const plans = planTasks(stories, {
+    language: 'en', role: 'tester', mode: 'sprint', totalHours: 80, maxTasksPerStory: 4
+  });
+  assert.deepEqual(plans.map((plan) => plan.taskCount), [1, 2, 2, 4, 1]);
+  assert.equal(plans.reduce((sum, plan) => sum + plan.totalHours, 0), 80);
+  assert.ok(plans.every((plan) => Number.isInteger(plan.totalHours) && plan.totalHours >= plan.taskCount));
+  assert.ok(plans[3].totalHours > plans[0].totalHours);
+  assert.throws(() => planTasks(stories, {
+    language: 'en', role: 'tester', mode: 'sprint', totalHours: 9, maxTasksPerStory: 4
+  }), /tidak cukup/);
+  assert.throws(() => planTasks([{ ...story, storyPoints: -1 }], {
+    language: 'en', role: 'tester', mode: 'sprint', totalHours: 80, maxTasksPerStory: 4
+  }), /Story Points tidak valid/);
+});
+
+test('plans the requested task count and hours for each story in per-story mode', () => {
+  const plans = planTasks([story, { ...story, id: 43 }], {
+    ...options, tasksPerStory: 3, hoursPerTask: 2
+  });
+  assert.deepEqual(plans, [
+    { storyId: 42, taskCount: 3, totalHours: 6 },
+    { storyId: 43, taskCount: 3, totalHours: 6 }
+  ]);
+});
+
+test('retries wrong task counts and assigns exact whole-hour estimates', async (t) => {
+  const requests = [];
+  t.mock.method(CopilotClient.prototype, 'start', async () => {});
+  t.mock.method(CopilotClient.prototype, 'stop', async () => []);
+  t.mock.method(CopilotClient.prototype, 'createSession', async () => ({
+    async sendAndWait(request) {
+      requests.push(request);
+      const result = validResult();
+      if (requests.length > 1) result.stories[0].tasks.push({ ...result.stories[0].tasks[0] });
+      return { data: { content: JSON.stringify(result) } };
+    },
+    async disconnect() {}
+  }));
+  const result = await generateTaskSuggestions([story], {
+    language: 'en', role: 'backend', mode: 'sprint', totalHours: 7, maxTasksPerStory: 2
+  });
+  assert.equal(requests.length, 2);
+  assert.match(requests[0].prompt, /bahasa Inggris/);
+  assert.match(requests[0].prompt, /developer backend/);
+  assert.match(requests[1].prompt, /Jumlah task/);
+  assert.deepEqual(result[0].tasks.map((task) => task.estimate), [4, 3]);
+});
+
+test('assigns the exact sprint total across multiple stories and tasks', async (t) => {
+  const stories = [1, 2, 3, 5, null].map((storyPoints, index) => ({
+    ...story, id: index + 1, storyPoints
+  }));
+  const result = {
+    stories: [1, 2, 2, 4, 1].map((count, index) => ({
+      storyId: index + 1,
+      tasks: Array.from({ length: count }, () => ({ ...validResult().stories[0].tasks[0] }))
+    }))
+  };
+  t.mock.method(CopilotClient.prototype, 'start', async () => {});
+  t.mock.method(CopilotClient.prototype, 'stop', async () => []);
+  t.mock.method(CopilotClient.prototype, 'createSession', async () => ({
+    async sendAndWait() {
+      return { data: { content: JSON.stringify(result) } };
+    },
+    async disconnect() {}
+  }));
+
+  const suggestions = await generateTaskSuggestions(stories, {
+    language: 'id', role: 'fullstack', mode: 'sprint', totalHours: 80, maxTasksPerStory: 4
+  });
+  const estimates = suggestions.flatMap((item) => item.tasks.map((task) => task.estimate));
+  assert.equal(estimates.reduce((sum, hours) => sum + hours, 0), 80);
+  assert.ok(estimates.every((hours) => Number.isInteger(hours) && hours >= 1));
+  assert.deepEqual(suggestions.map((item) => item.tasks.length), [1, 2, 2, 4, 1]);
 });

@@ -106,6 +106,10 @@
         gap: 0 16px;
       }
 
+      .field-grid[hidden] {
+        display: none;
+      }
+
       .message {
         min-height: 1.5em;
         margin-bottom: 0;
@@ -341,7 +345,54 @@
           Membuat usulan akan mengirim detail User Story terpilih dan judul child task yang sudah ada ke GitHub Copilot.
           Lanjutkan hanya jika kebijakan organisasi mengizinkannya. Belum ada perubahan yang dibuat di Azure DevOps.
         </p>
-        <button id="generate-button" type="button" disabled>Buat usulan task dengan Copilot</button>
+        <form id="generation-form">
+          <div class="field-grid">
+            <div>
+              <label for="task-language">Bahasa task</label>
+              <select id="task-language" required>
+                <option value="id">Indonesia</option>
+                <option value="en">Inggris</option>
+              </select>
+            </div>
+            <div>
+              <label for="task-role">Peran</label>
+              <select id="task-role" required>
+                <option value="">Pilih peran</option>
+                <option value="frontend">Developer FE</option>
+                <option value="backend">Developer BE</option>
+                <option value="fullstack">Developer Full-stack</option>
+                <option value="tester">Tester</option>
+              </select>
+            </div>
+          </div>
+          <label for="task-mode">Pembagian task dan jam</label>
+          <select id="task-mode">
+            <option value="per-story">Jumlah task dan jam per task</option>
+            <option value="sprint">Total jam sprint dan maksimum task per story</option>
+          </select>
+          <div id="per-story-options" class="field-grid">
+            <div>
+              <label for="tasks-per-story">Jumlah task per story</label>
+              <input id="tasks-per-story" type="number" min="1" step="1" value="3" required>
+            </div>
+            <div>
+              <label for="hours-per-task">Jam per task</label>
+              <input id="hours-per-task" type="number" min="1" step="1" value="4" required>
+            </div>
+          </div>
+          <div id="sprint-options" class="field-grid" hidden>
+            <div>
+              <label for="total-hours">Total jam sprint</label>
+              <input id="total-hours" type="number" min="1" step="1" value="80" required disabled>
+            </div>
+            <div>
+              <label for="max-tasks-per-story">Maksimum task per story</label>
+              <input id="max-tasks-per-story" type="number" min="1" step="1" value="4" required disabled>
+            </div>
+          </div>
+          <p class="muted">Jam menggunakan bilangan bulat, minimal 1 jam per task. Pada mode sprint, Story Points kosong atau nol menggunakan bobot 1.</p>
+          <button id="generate-button" type="submit" disabled>Buat usulan task dengan Copilot</button>
+        </form>
         <p id="generation-message" class="message" role="status" aria-live="polite"></p>
         <div id="task-suggestions"></div>
       </section>
