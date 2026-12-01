@@ -87,6 +87,7 @@ interface ConnectionData {
 }
 
 const apiVersion = '7.1';
+const connectionDataApiVersion = '7.1-preview.1';
 const storyFields = [
   'System.Id',
   'System.Title',
@@ -304,7 +305,8 @@ export class AzureDevOpsClient {
 
   private async getAuthenticatedUser(): Promise<{ displayName: string; url: string }> {
     const result = await this.get<ConnectionData>(
-      '/_apis/connectionData?connectOptions=1&lastChangeId=-1&lastChangeId64=-1'
+      '/_apis/connectionData?connectOptions=1&lastChangeId=-1&lastChangeId64=-1',
+      connectionDataApiVersion
     );
     const user = result.authenticatedUser;
     const displayName = user?.customDisplayName?.trim() || user?.providerDisplayName?.trim();
@@ -335,8 +337,8 @@ export class AzureDevOpsClient {
     return points;
   }
 
-  private async get<T>(path: string): Promise<T> {
-    return this.request<T>(path, 'GET');
+  private async get<T>(path: string, version = apiVersion): Promise<T> {
+    return this.request<T>(path, 'GET', undefined, 'application/json', version);
   }
 
   private async post<T>(path: string, body: unknown): Promise<T> {
@@ -351,10 +353,11 @@ export class AzureDevOpsClient {
     path: string,
     method: 'GET' | 'POST',
     body?: unknown,
-    contentType = 'application/json'
+    contentType = 'application/json',
+    version = apiVersion
   ): Promise<T> {
     const separator = path.includes('?') ? '&' : '?';
-    const url = `${this.baseUrl}${path}${separator}api-version=${apiVersion}`;
+    const url = `${this.baseUrl}${path}${separator}api-version=${version}`;
     let response: Response;
     try {
       response = await fetch(url, {

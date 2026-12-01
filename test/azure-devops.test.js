@@ -228,7 +228,7 @@ test('creates a Task under its User Story with the story iteration and escaped d
   });
   assert.equal(requests[1].requestUrl.pathname,
     '/example-org/_apis/connectionData');
-  assert.equal(requests[1].requestUrl.searchParams.get('api-version'), '7.1');
+  assert.equal(requests[1].requestUrl.searchParams.get('api-version'), '7.1-preview.1');
   const createRequest = requests[2];
   assert.equal(createRequest.requestUrl.pathname,
     '/example-org/Project%20One/_apis/wit/workitems/$Task');
