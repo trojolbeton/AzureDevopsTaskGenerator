@@ -83,6 +83,7 @@ const responseSchema = {
 
 async function withCopilotClient<T>(
   githubPat: string | undefined,
+  diagnosticContext: string,
   operation: (client: CopilotClient) => Promise<T>
 ): Promise<T> {
   let baseDirectory: string;
@@ -128,6 +129,7 @@ async function withCopilotClient<T>(
   }
 
   if (operationError) {
+    console.error(`[Copilot] ${diagnosticContext} failed:`, getSafeErrorDetails(operationError, githubPat));
     const message = operationError instanceof CopilotError
       ? operationError.message
       : 'Koneksi Copilot gagal. Periksa GitHub PAT, akses Copilot akun, koneksi internet, dan kebijakan organisasi.';
@@ -146,6 +148,32 @@ async function withCopilotClient<T>(
   return result;
 }
 
+function getSafeErrorDetails(error: unknown, githubPat: string | undefined): {
+  name: string;
+  message: string;
+  cause?: { name: string; message: string };
+} {
+  const redact = (value: string): string => {
+    let safeValue = githubPat ? value.replaceAll(githubPat, '[REDACTED]') : value;
+    safeValue = safeValue
+      .replace(/\bgithub_pat_[A-Za-z0-9_]+\b/g, '[REDACTED]')
+      .replace(/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, '[REDACTED]')
+      .replace(/(authorization\s*[:=]\s*(?:bearer|basic)\s+)[^\s,;]+/gi, '$1[REDACTED]')
+      .replace(/((?:access_token|refresh_token|token|password)\s*[=:]\s*)["']?[^&\s"'`]+/gi, '$1[REDACTED]')
+      .replace(/[\r\n\t]+/g, ' ')
+      .slice(0, 1000);
+    return safeValue;
+  };
+  const describe = (value: unknown): { name: string; message: string } => value instanceof Error
+    ? { name: redact(value.name), message: redact(value.message) }
+    : { name: 'UnknownError', message: redact(String(value)) };
+  const details = describe(error);
+  if (error instanceof Error && error.cause !== undefined) {
+    return { ...details, cause: describe(error.cause) };
+  }
+  return details;
+}
+
 export async function testCopilotConnection(
   githubPat: string
 ): Promise<{ modelCount: number }> {
@@ -153,10 +181,27 @@ export async function testCopilotConnection(
     throw new CopilotError('GitHub PAT harus berupa fine-grained PAT yang diawali github_pat_.');
   }
 
-  return withCopilotClient(githubPat, async (client) => {
+  return withCopilotClient(githubPat, 'uji koneksi', async (client) => {
     const auth = await client.getAuthStatus();
     if (!auth.isAuthenticated) {
       throw new CopilotError('GitHub PAT ditolak atau tidak memiliki autentikasi Copilot.');
+    }
+
+    const models = await client.listModels();
+    if (models.length === 0) {
+      throw new CopilotError(
+        'Autentikasi berhasil, tetapi tidak ada model Copilot yang tersedia untuk akun atau kebijakan ini.'
+      );
+    }
+    return { modelCount: models.length };
+  });
+}
+
+export async function testCopilotCliConnection(): Promise<{ modelCount: number }> {
+  return withCopilotClient(undefined, 'uji koneksi Copilot CLI', async (client) => {
+    const auth = await client.getAuthStatus();
+    if (!auth.isAuthenticated) {
+      throw new CopilotError('Login Copilot CLI belum aktif atau akun belum memiliki akses Copilot.');
     }
 
     const models = await client.listModels();
@@ -276,7 +321,7 @@ export async function generateTaskSuggestions(
     fullstack: 'developer full-stack',
     tester: 'tester'
   };
-  return withCopilotClient(githubPat, async (client) => {
+  return withCopilotClient(githubPat, 'generasi usulan task', async (client) => {
     const session = await client.createSession({
       model: 'auto',
       tools: { availableTools: [] }

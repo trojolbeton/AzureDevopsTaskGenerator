@@ -77,6 +77,7 @@ Node.js/TypeScript direkomendasikan karena tersedia Copilot SDK resmi untuk Node
 - Aplikasi menggunakan GitHub Copilot SDK dengan prioritas GitHub PAT tersimpan, lalu kredensial Copilot CLI jika PAT tidak disimpan.
 - GitHub PAT disimpan di Windows Credential Manager dan dikelola terpisah dari PAT Azure DevOps.
 - Jika PAT Copilot tidak disimpan, runtime dapat menggunakan autentikasi GitHub CLI/Copilot CLI yang tersedia.
+- Tombol **Cek koneksi GitHub Copilot** menguji PAT yang diinput/tersimpan atau login Copilot CLI tanpa menyimpan token atau mengirim User Story.
 - Penggunaan mengikuti kuota, paket, dan kebijakan akun atau organisasi pengguna.
 - Isi story yang dikirim untuk dianalisis diproses oleh layanan Copilot; aplikasi ini bukan aplikasi AI offline.
 - Token dan kredensial Copilot tidak boleh dicatat ke log aplikasi.

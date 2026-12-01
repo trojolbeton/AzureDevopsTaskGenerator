@@ -6,6 +6,7 @@ const forgetButton = document.querySelector('#forget-button');
 const copilotConnectionForm = document.querySelector('#copilot-connection-form');
 const githubPatInput = document.querySelector('#github-pat');
 const saveCopilotPatButton = document.querySelector('#save-copilot-pat-button');
+const testCopilotConnectionButton = document.querySelector('#test-copilot-connection-button');
 const forgetCopilotPatButton = document.querySelector('#forget-copilot-pat-button');
 const configTabs = [...document.querySelectorAll('[role="tab"]')];
 const projectSelect = document.querySelector('#project');
@@ -606,6 +607,33 @@ copilotConnectionForm.addEventListener('submit', async (event) => {
   }
 });
 
+testCopilotConnectionButton.addEventListener('click', async () => {
+  const message = document.querySelector('#copilot-connection-message');
+  const githubPat = githubPatInput.value.trim();
+  githubPatInput.value = '';
+  testCopilotConnectionButton.disabled = true;
+  showMessage(message, 'Memeriksa koneksi GitHub Copilot...');
+  try {
+    const connection = await request('/api/copilot-connection/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ githubPat })
+    });
+    const authenticationMethod = connection.method === 'github-pat'
+      ? 'GitHub PAT'
+      : 'login Copilot CLI';
+    showMessage(
+      message,
+      `Koneksi GitHub Copilot berhasil (${authenticationMethod}; ${connection.modelCount} model tersedia).`
+    );
+  } catch (error) {
+    console.error('Gagal menguji koneksi GitHub Copilot:', error);
+    showMessage(message, error.message, true);
+  } finally {
+    testCopilotConnectionButton.disabled = false;
+  }
+});
+
 forgetCopilotPatButton.addEventListener('click', async () => {
   if (!window.confirm('Hapus GitHub PAT dari Windows Credential Manager dan kembali menggunakan login Copilot CLI?')) {
     return;
@@ -708,6 +736,7 @@ generationForm.addEventListener('submit', async (event) => {
     showMessage(message, 'Usulan task berhasil dibuat. Tinjau sebelum digunakan; belum ada task yang dibuat di Azure DevOps.');
   } catch (error) {
     if (currentGeneration === generationVersion) {
+      console.error('Gagal membuat usulan task:', error);
       showMessage(message, error.message, true);
     }
   } finally {

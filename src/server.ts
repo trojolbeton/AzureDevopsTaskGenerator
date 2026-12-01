@@ -12,6 +12,7 @@ import {
   CopilotError,
   generateTaskSuggestions,
   isGitHubFineGrainedPat,
+  testCopilotCliConnection,
   testCopilotConnection
 } from './copilot.js';
 import { parseGenerationOptions, TaskPlanningError } from './task-planning.js';
@@ -288,6 +289,47 @@ async function handleApi(
     }
     activeOrganization = undefined;
     sendJson(response, 200, { status: 'disconnected' });
+    return true;
+  }
+
+  if (requestUrl.pathname === '/api/copilot-connection/test') {
+    if (request.method !== 'POST') {
+      sendJson(response, 405, { error: 'Method tidak diizinkan.' });
+      return true;
+    }
+    const body = await readJsonBody(request);
+    const suppliedPat = typeof body.githubPat === 'string' ? body.githubPat.trim() : '';
+    if (body.githubPat !== undefined
+      && (typeof body.githubPat !== 'string'
+        || (suppliedPat !== '' && !isGitHubFineGrainedPat(suppliedPat)))) {
+      throw new HttpError(
+        'GitHub PAT harus berupa fine-grained PAT yang diawali github_pat_.',
+        400
+      );
+    }
+
+    let githubPat = suppliedPat;
+    if (!githubPat) {
+      try {
+        githubPat = (await keytar.getPassword(
+          copilotCredentialService,
+          copilotCredentialAccount
+        )) ?? '';
+      } catch {
+        throw new HttpError(
+          'Windows Credential Manager tidak dapat diakses untuk memeriksa GitHub PAT.',
+          503
+        );
+      }
+    }
+    const connection = githubPat
+      ? await testCopilotConnection(githubPat)
+      : await testCopilotCliConnection();
+    sendJson(response, 200, {
+      connected: true,
+      method: githubPat ? 'github-pat' : 'copilot-cli',
+      modelCount: connection.modelCount
+    });
     return true;
   }
 

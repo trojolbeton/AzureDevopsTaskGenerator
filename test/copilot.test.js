@@ -5,7 +5,8 @@ import {
   CopilotError,
   generateTaskSuggestions,
   isGitHubFineGrainedPat,
-  parseTaskSuggestions
+  parseTaskSuggestions,
+  testCopilotCliConnection
 } from '../dist/copilot.js';
 import { parseGenerationOptions, planTasks } from '../dist/task-planning.js';
 
@@ -112,6 +113,37 @@ test('accepts only GitHub fine-grained PAT format for Copilot authentication', (
   assert.equal(isGitHubFineGrainedPat('ado-pat-value'), false);
   assert.equal(isGitHubFineGrainedPat('ghp_classic-token'), false);
   assert.equal(isGitHubFineGrainedPat(''), false);
+});
+
+test('logs Copilot SDK failure details without exposing the GitHub PAT', async (t) => {
+  const githubPat = 'github_pat_0123456789ABCDEFGHIJKLMNO';
+  let logArguments;
+  t.mock.method(console, 'error', (...args) => {
+    logArguments = args;
+  });
+  t.mock.method(CopilotClient.prototype, 'start', async () => {
+    throw new Error(`SDK startup failed for ${githubPat}`);
+  });
+  t.mock.method(CopilotClient.prototype, 'stop', async () => []);
+
+  await assert.rejects(
+    testCopilotConnection(githubPat),
+    (error) => error instanceof CopilotError
+      && error.message.includes('Koneksi Copilot gagal')
+  );
+
+  assert.equal(logArguments[0], '[Copilot] uji koneksi failed:');
+  assert.equal(logArguments[1].message, 'SDK startup failed for [REDACTED]');
+  assert.equal(JSON.stringify(logArguments).includes(githubPat), false);
+});
+
+test('checks Copilot CLI authentication and available models without a PAT', async (t) => {
+  t.mock.method(CopilotClient.prototype, 'start', async () => {});
+  t.mock.method(CopilotClient.prototype, 'stop', async () => []);
+  t.mock.method(CopilotClient.prototype, 'getAuthStatus', async () => ({ isAuthenticated: true }));
+  t.mock.method(CopilotClient.prototype, 'listModels', async () => [{ id: 'model-1' }]);
+
+  assert.deepEqual(await testCopilotCliConnection(), { modelCount: 1 });
 });
 
 test('asks Copilot once to correct an invalid story result', async (t) => {
