@@ -6,9 +6,10 @@ import {
   generateTaskSuggestions,
   isGitHubFineGrainedPat,
   parseTaskSuggestions,
+  testCopilotConnection,
   testCopilotCliConnection
 } from '../dist/copilot.js';
-import { parseGenerationOptions, planTasks } from '../dist/task-planning.js';
+import { parseGenerationOptions, planTasks, splitTaskHours } from '../dist/task-planning.js';
 
 const story = {
   id: 42,
@@ -218,12 +219,32 @@ test('plans sprint hours exactly with proportional task counts and missing point
   assert.equal(plans.reduce((sum, plan) => sum + plan.totalHours, 0), 80);
   assert.ok(plans.every((plan) => Number.isInteger(plan.totalHours) && plan.totalHours >= plan.taskCount));
   assert.ok(plans[3].totalHours > plans[0].totalHours);
+  assert.ok(plans.every((plan) =>
+    plan.totalHours % 2 === 0
+    && plan.totalHours >= plan.taskCount * 2
+    && plan.totalHours <= plan.taskCount * 8
+  ));
   assert.throws(() => planTasks(stories, {
     language: 'en', role: 'tester', mode: 'sprint', totalHours: 9, maxTasksPerStory: 4
-  }), /tidak cukup/);
+  }), /estimasi task/);
   assert.throws(() => planTasks([{ ...story, storyPoints: -1 }], {
     language: 'en', role: 'tester', mode: 'sprint', totalHours: 80, maxTasksPerStory: 4
   }), /Story Points tidak valid/);
+});
+
+test('splits sprint story hours only into 8, 4, and 2 hour tasks', () => {
+  assert.deepEqual(splitTaskHours(14, 3), [8, 4, 2]);
+  assert.deepEqual(splitTaskHours(10, 3), [4, 4, 2]);
+  assert.deepEqual(splitTaskHours(16, 2), [8, 8]);
+  assert.throws(() => splitTaskHours(9, 3), /estimasi 8, 4, atau 2 jam/);
+  assert.throws(() => splitTaskHours(5, 3), /estimasi 8, 4, atau 2 jam/);
+});
+
+test('does not allocate an unrepresentable 6 hours to a one-task story', () => {
+  assert.throws(() => planTasks([{ ...story, id: 42 }], {
+    language: 'id', role: 'tester', mode: 'sprint',
+    totalHours: 6, maxTasksPerStory: 1
+  }), /tidak dapat dialokasikan/);
 });
 
 test('plans the requested task count and hours for each story in per-story mode', () => {
@@ -250,13 +271,13 @@ test('retries wrong task counts and assigns exact whole-hour estimates', async (
     async disconnect() {}
   }));
   const result = await generateTaskSuggestions([story], {
-    language: 'en', role: 'backend', mode: 'sprint', totalHours: 7, maxTasksPerStory: 2
+    language: 'en', role: 'backend', mode: 'sprint', totalHours: 8, maxTasksPerStory: 2
   });
   assert.equal(requests.length, 2);
   assert.match(requests[0].prompt, /bahasa Inggris/);
   assert.match(requests[0].prompt, /developer backend/);
   assert.match(requests[1].prompt, /Jumlah task/);
-  assert.deepEqual(result[0].tasks.map((task) => task.estimate), [4, 3]);
+  assert.deepEqual(result[0].tasks.map((task) => task.estimate), [4, 4]);
 });
 
 test('assigns the exact sprint total across multiple stories and tasks', async (t) => {
@@ -283,7 +304,7 @@ test('assigns the exact sprint total across multiple stories and tasks', async (
   });
   const estimates = suggestions.flatMap((item) => item.tasks.map((task) => task.estimate));
   assert.equal(estimates.reduce((sum, hours) => sum + hours, 0), 80);
-  assert.ok(estimates.every((hours) => Number.isInteger(hours) && hours >= 1));
+  assert.ok(estimates.every((hours) => [8, 4, 2].includes(hours)));
   assert.deepEqual(suggestions.map((item) => item.tasks.length), [1, 2, 2, 4, 1]);
   assert.ok(suggestions.every((item) => item.tasks.at(-1).title.startsWith('Support testing — ')));
   assert.ok(suggestions.every((item) => item.tasks.at(-1).taskType === 'Support testing'));

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CopilotClient, RuntimeConnection } from '@microsoft/copilot-sdk';
 import type { StoryDetails } from './azure-devops.js';
-import { planTasks, type GenerationOptions, type StoryPlan } from './task-planning.js';
+import { planTasks, splitTaskHours, type GenerationOptions, type StoryPlan } from './task-planning.js';
 
 export interface SuggestedTask {
   title: string;
@@ -336,6 +336,9 @@ export async function generateTaskSuggestions(
         'Hubungkan task ke acceptance criteria yang relevan dengan menyalin teks kriterianya secara akurat.',
         `Tulis judul, deskripsi, jenis task, dan asumsi dalam bahasa ${options.language === 'id' ? 'Indonesia' : 'Inggris'}. Teks acceptance criteria harus tetap persis seperti sumbernya.`,
         `Usulkan hanya task yang sesuai dengan peran ${roles[options.role]}.`,
+        ...(options.mode === 'sprint'
+          ? ['Pada mode sprint, estimasi setiap task hanya boleh 8, 4, atau 2 jam. Aplikasi menetapkan estimasi final tersebut dari rencana.']
+          : []),
         ...(options.role === 'tester' ? [] : [
           'Untuk setiap story, jadikan tepat satu dari task yang sudah direncanakan sebagai task Support testing; jangan menambah jumlah task.',
           'Task Support testing harus menyediakan waktu developer untuk mendampingi tester, meninjau feedback pengujian pada story tersebut, memperbaiki masalah dalam lingkup story, dan membantu verifikasi ulang.'
@@ -384,11 +387,10 @@ export async function generateTaskSuggestions(
             if (!plan || suggestion.tasks.length !== plan.taskCount) {
               throw new CopilotError('Jumlah task yang dikembalikan Copilot tidak sesuai rencana untuk setiap story.');
             }
-            const hoursPerTask = Math.floor(plan.totalHours / plan.taskCount);
-            const extraHours = plan.totalHours % plan.taskCount;
+            const taskHours = splitTaskHours(plan.totalHours, plan.taskCount);
             const tasks = suggestion.tasks.map((task, index) => ({
               ...task,
-              estimate: hoursPerTask + (index < extraHours ? 1 : 0)
+              estimate: taskHours[index]
             }));
             if (generationOptions.role !== 'tester') {
               const supportTask = tasks[tasks.length - 1];

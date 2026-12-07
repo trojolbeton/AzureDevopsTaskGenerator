@@ -21,6 +21,37 @@ export class TaskPlanningError extends Error {
   }
 }
 
+export function splitTaskHours(totalHours: number, taskCount: number): number[] {
+  if (!Number.isSafeInteger(totalHours) || totalHours < 1
+    || !Number.isSafeInteger(taskCount) || taskCount < 1) {
+    throw new TaskPlanningError('Rencana jam dan jumlah task tidak valid.');
+  }
+  const minimumHours = taskCount * 2;
+  const maximumHours = taskCount * 8;
+  if (totalHours % 2 !== 0) {
+    throw new TaskPlanningError('Pembagian sprint hanya menerima estimasi 8, 4, atau 2 jam untuk setiap task.');
+  }
+  if (totalHours < minimumHours || totalHours > maximumHours) {
+    throw new TaskPlanningError(`Total jam story harus antara ${minimumHours} dan ${maximumHours} untuk ${taskCount} task dengan estimasi 8, 4, atau 2 jam.`);
+  }
+
+  const extraAfterMinimum = totalHours - minimumHours;
+  for (let eightCount = Math.floor(extraAfterMinimum / 6); eightCount >= 0; eightCount--) {
+    const remainingAfterEights = extraAfterMinimum - eightCount * 6;
+    if (remainingAfterEights % 2 !== 0) continue;
+    const fourCount = remainingAfterEights / 2;
+    if (eightCount + fourCount <= taskCount) {
+      const twoCount = taskCount - eightCount - fourCount;
+      return [
+        ...Array.from({ length: eightCount }, () => 8),
+        ...Array.from({ length: fourCount }, () => 4),
+        ...Array.from({ length: twoCount }, () => 2)
+      ];
+    }
+  }
+  throw new TaskPlanningError('Total jam story tidak dapat dibagi menjadi estimasi 8, 4, atau 2 jam.');
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -90,22 +121,57 @@ export function planTasks(stories: StoryDetails[], options: GenerationOptions): 
     const taskCount = Math.max(1, Math.round(normalized[index] * options.maxTasksPerStory));
     return { storyId: story.id, taskCount, totalHours: taskCount };
   });
-  const minimumHours = plans.reduce((sum, plan) => sum + plan.taskCount, 0);
-  if (!Number.isSafeInteger(minimumHours) || minimumHours > options.totalHours) {
-    throw new TaskPlanningError('Total jam sprint tidak cukup untuk minimal 1 jam pada setiap task. Tambah total jam atau kurangi maksimum task per story.');
+  const minimumHours = plans.reduce((sum, plan) => sum + plan.taskCount * 2, 0);
+  const maximumHours = plans.reduce((sum, plan) => sum + plan.taskCount * 8, 0);
+  if (options.totalHours % 2 !== 0) {
+    throw new TaskPlanningError('Total jam sprint harus dapat dibagi menjadi estimasi task 8, 4, atau 2 jam.');
+  }
+  if (!Number.isSafeInteger(minimumHours)
+    || options.totalHours < minimumHours
+    || options.totalHours > maximumHours) {
+    throw new TaskPlanningError(`Total jam sprint harus antara ${minimumHours} dan ${maximumHours} agar setiap task dapat memiliki estimasi 8, 4, atau 2 jam.`);
   }
 
-  const remaining = options.totalHours - minimumHours;
   const totalWeight = normalized.reduce((sum, weight) => sum + weight, 0);
-  let cumulativeWeight = 0;
-  let allocated = 0;
+  const possibleTotals = plans.map((plan) => {
+    const totals: number[] = [];
+    for (let totalHours = plan.taskCount * 2; totalHours <= plan.taskCount * 8; totalHours += 2) {
+      try {
+        splitTaskHours(totalHours, plan.taskCount);
+        totals.push(totalHours);
+      } catch {
+        // Total hours such as 6 for one task cannot be formed from 8, 4, or 2.
+      }
+    }
+    return totals;
+  });
+
+  type AllocationState = { score: number; totals: number[] };
+  let allocations = new Map<number, AllocationState>([[0, { score: 0, totals: [] }]]);
+
   for (let index = 0; index < plans.length; index++) {
-    cumulativeWeight += normalized[index];
-    const next = index === plans.length - 1
-      ? remaining
-      : Math.min(remaining, Math.max(allocated, Math.floor(remaining * (cumulativeWeight / totalWeight))));
-    plans[index].totalHours += next - allocated;
-    allocated = next;
+    const idealHours = options.totalHours * (normalized[index] / totalWeight);
+    const next = new Map<number, AllocationState>();
+    for (const [allocated, state] of allocations) {
+      for (const totalHours of possibleTotals[index]) {
+        const sum = allocated + totalHours;
+        if (sum > options.totalHours) continue;
+        const score = state.score + (totalHours - idealHours) ** 2;
+        const previous = next.get(sum);
+        if (!previous || score < previous.score) {
+          next.set(sum, { score, totals: [...state.totals, totalHours] });
+        }
+      }
+    }
+    allocations = next;
   }
+
+  const allocation = allocations.get(options.totalHours);
+  if (!allocation) {
+    throw new TaskPlanningError('Total jam sprint tidak dapat dialokasikan menjadi estimasi 8, 4, atau 2 jam untuk semua story.');
+  }
+  allocation.totals.forEach((totalHours, index) => {
+    plans[index].totalHours = totalHours;
+  });
   return plans;
 }
