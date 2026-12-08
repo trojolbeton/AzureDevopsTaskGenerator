@@ -276,7 +276,7 @@ test('creates a Task under its User Story with the story iteration and escaped d
   ]);
 });
 
-test('does not create another Task when a child with the same title already exists', async () => {
+test('creates another Task when a child with the same title already exists', async () => {
   let createCalled = false;
   globalThis.fetch = async (url) => {
     const requestUrl = new URL(url);
@@ -286,6 +286,7 @@ test('does not create another Task when a child with the same title already exis
         fields: {
           'System.Title': 'Example story',
           'System.WorkItemType': 'User Story',
+          'System.AreaPath': 'Project\\Operations',
           'System.IterationPath': 'Project\\Sprint 1'
         },
         relations: [
@@ -299,8 +300,19 @@ test('does not create another Task when a child with the same title already exis
         fields: { 'System.Title': 'Build UI', 'System.WorkItemType': 'Task' }
       }] });
     }
+    if (requestUrl.pathname.endsWith('/_apis/connectionData')) {
+      return Response.json({
+        authenticatedUser: {
+          id: 'd291b0c4-a05c-4ea6-8df1-4b41d5f39eff',
+          providerDisplayName: 'Developer One'
+        }
+      });
+    }
     createCalled = true;
-    return Response.json({ id: 52 });
+    return Response.json({
+      id: 52,
+      url: 'https://dev.azure.com/example-org/_apis/wit/workItems/52'
+    });
   };
 
   const result = await new AzureDevOpsClient('example-org', 'test-pat').createTask(
@@ -310,11 +322,11 @@ test('does not create another Task when a child with the same title already exis
   );
 
   assert.deepEqual(result, {
-    id: 51,
-    url: 'https://dev.azure.com/example-org/_apis/wit/workItems/51',
-    created: false
+    id: 52,
+    url: 'https://dev.azure.com/example-org/_apis/wit/workItems/52',
+    created: true
   });
-  assert.equal(createCalled, false);
+  assert.equal(createCalled, true);
 });
 
 test('does not create a Task if the PAT owner identity cannot be resolved', async () => {

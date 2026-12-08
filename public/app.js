@@ -518,22 +518,23 @@ function renderTaskSuggestions(suggestions) {
         child.type.toLowerCase() === 'task'
         && child.title.trim().toLowerCase() === task.title.trim().toLowerCase()
       );
-      postButton.disabled = Boolean(existingTask);
-      postButton.textContent = existingTask
-        ? `Sudah ada (#${existingTask.id})`
-        : 'Post ke Azure';
+      postButton.textContent = 'Post ke Azure';
+      const existingIndicator = document.createElement('p');
+      existingIndicator.className = 'task-existing-indicator';
+      existingIndicator.setAttribute('role', 'status');
+      existingIndicator.hidden = !existingTask;
+      if (existingTask) {
+        existingIndicator.textContent =
+          `Task dengan judul yang sama sudah ada (#${existingTask.id}). Anda tetap dapat mem-post task ini.`;
+      }
       const postStatus = document.createElement('p');
       postStatus.className = 'task-post-status';
       postStatus.setAttribute('role', 'status');
       postStatus.setAttribute('aria-live', 'polite');
       postStatus.hidden = true;
-      if (existingTask) {
-        showMessage(postStatus, `Task dengan judul yang sama sudah ada di User Story ${suggestion.storyId}.`);
-        postStatus.hidden = false;
-      }
       postButton.addEventListener('click', () =>
         postTaskToAzure(suggestion.storyId, task, postButton, postStatus));
-      taskRow.append(taskDetails, postButton, postStatus);
+      taskRow.append(taskDetails, postButton, existingIndicator, postStatus);
       article.append(taskRow);
     }
     container.append(article);

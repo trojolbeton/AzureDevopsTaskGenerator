@@ -243,17 +243,6 @@ export class AzureDevOpsClient {
     task: AzureTaskDraft
   ): Promise<CreatedAzureTask> {
     const story = await this.getStory(project, storyId);
-    const existing = story.childTasks.find((child) =>
-      child.type.toLowerCase() === 'task'
-      && child.title.trim().toLowerCase() === task.title.trim().toLowerCase()
-    );
-    if (existing) {
-      return {
-        id: existing.id,
-        url: `${this.baseUrl}/_apis/wit/workItems/${existing.id}`,
-        created: false
-      };
-    }
     if (!story.areaPath) {
       throw new AzureDevOpsError('User Story tidak memiliki Area Path untuk task.', 400);
     }
